@@ -57,19 +57,21 @@ function normalizeClaims(payload: JWTPayload): FitClaims {
     (typeof asRecord(app?.installation)?.id === "string" &&
       (asRecord(app?.installation)?.id as string)) ||
     null;
-  // Atlassian is replacing `apiBaseUrl` with `tenantApiBaseUrl`, so accept either.
+  // `tenantApiBaseUrl` replaces the deprecated `apiBaseUrl`.
   const claimedBaseUrl =
+    (typeof app?.tenantApiBaseUrl === "string" && app.tenantApiBaseUrl) ||
     (typeof app?.apiBaseUrl === "string" && app.apiBaseUrl) ||
     (typeof app?.apiBaseURL === "string" && app.apiBaseURL) ||
-    (typeof app?.tenantApiBaseUrl === "string" && app.tenantApiBaseUrl) ||
     null;
   const cloudId =
     (typeof context?.cloudId === "string" && context.cloudId) ||
     (typeof payload.cloudId === "string" && payload.cloudId) ||
     cloudIdFromApiBaseUrl(claimedBaseUrl) ||
     null;
+  // Where the app is also installed in Confluence, the token can name that product's base URL.
+  // EdgeOps only calls Jira, which refuses its token there with "scope does not match".
   const apiBaseUrl =
-    claimedBaseUrl?.replace(/\/+$/, "") ??
+    claimedBaseUrl?.replace(/\/+$/, "").replace("/ex/confluence/", "/ex/jira/") ??
     (cloudId ? `https://api.atlassian.com/ex/jira/${encodeURIComponent(cloudId)}` : null);
   const principal =
     (typeof payload.principal === "string" && payload.principal) ||

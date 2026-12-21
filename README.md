@@ -336,7 +336,7 @@ The live endpoints and Jira records below were verified on **19 and 20 December 
 | EdgeOps `/.well-known/agent.json` *(private form link)* | `200`, agent `ADesk EdgeOps`, skill `edge-diagnose` |
 | Edge API tests in [`apps/edge-api/tests`](./apps/edge-api/tests) | 20 passed |
 | Node agent tests in [`apps/node-agent/tests`](./apps/node-agent/tests) | 3 passed |
-| Relay and A2A tests in [`apps/cloud/test`](./apps/cloud/test), against the real Worker in a local `workerd` | 26 passed |
+| Relay and A2A tests in [`apps/cloud/test`](./apps/cloud/test), against the real Worker in a local `workerd` | 27 passed |
 | Forge backend tests in [`apps/forge/test`](./apps/forge/test) | 11 passed |
 | `tsc --noEmit` in `shared`, `cloud`, `forge` and `desk-ui` | No errors |
 | Jira records on our development site | ADESK-17 opened and closed by ADesk, ADESK-15 opened by ADesk, both on 19 December 2026 |
@@ -409,6 +409,15 @@ These captures come from a new Jira site that installed ADesk with the same link
   <img src="./docs/images/judge-5-recovered.png" alt="Jira work item in Done with the board ONLINE and the kiosk RUNNING after the approval" width="820"><br>
   <sub><strong>Step 5.</strong> One approval later, the kiosk runs and Jira moved the work item to Done</sub>
 </p>
+
+The two agents, on a Jira site with Rovo:
+
+<table>
+  <tr>
+    <td align="center" valign="top"><img src="./docs/images/judge-edgeops-result.png" alt="ADesk EdgeOps session reporting Kiosk service recovered after the approval" width="400"><br><sub><strong>Step 7.</strong> ADesk EdgeOps reports the recovery after <code>approve</code></sub></td>
+    <td align="center" valign="top"><img src="./docs/images/judge-rovo-triage.png" alt="Rovo chat answer from ADesk Triage with the live state of the shared evaluation node" width="400"><br><sub><strong>Step 8.</strong> ADesk Triage answers with the live state of the shared node</sub></td>
+  </tr>
+</table>
 
 The shared node has no device attached, so firmware patches and OTA are refused there and run only on nodes paired with your own site. To pair one in Docker, open **ADesk Fleet & Approvals**, select **Pair New Board** and run the command it shows.
 

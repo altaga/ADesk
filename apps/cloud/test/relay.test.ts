@@ -121,15 +121,29 @@ describe("a site that never paired a node", () => {
     assert.equal(seen.filter((request) => request.path === "/api/agent/execute-decision").length, before);
   });
 
-  test("Jira is updated when the token names no API base URL", async () => {
-    const APP = { app: { id: APP_ARI, installationId: `install-${JUDGE_SITE}` } };
-    const before = relay.jiraCalls.length;
-    const sent = await relay.a2a(JUDGE_SITE, "SendMessage", say("Diagnose this"), APP);
+  /** Assigns a work item and returns the Jira calls made until EdgeOps stops calling. */
+  async function jiraCallsFor(claims: Record<string, unknown>) {
+    const start = relay.jiraCalls.length;
+    const sent = await relay.a2a(JUDGE_SITE, "SendMessage", say("Diagnose this"), claims);
     await settled(relay, JUDGE_SITE, sent.result.task.id);
-    for (let i = 0; i < 50 && !relay.jiraCalls.slice(before).some((c) => c.path.endsWith("/comment")); i += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
-    assert.ok(relay.jiraCalls.slice(before).some((c) => c.path.endsWith("/comment")));
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    return relay.jiraCalls.slice(start);
+  }
+  const app = { id: APP_ARI, installationId: `install-${JUDGE_SITE}` };
+  const comments = (calls: any[]) => calls.filter((c) => c.path.endsWith("/comment"));
+
+  test("Jira is reached through the current base URL, or one built from the site", async () => {
+    const tenantApiBaseUrl = `https://api.atlassian.com/ex/jira/${JUDGE_SITE}`;
+    assert.equal(comments(await jiraCallsFor({ app })).length, 1);
+    const both = { ...app, tenantApiBaseUrl, apiBaseUrl: "https://deprecated.example" };
+    assert.equal(comments(await jiraCallsFor({ app: both })).length, 1);
+  });
+
+  test("Jira is called as Jira when the token names the Confluence base URL", async () => {
+    const tenantApiBaseUrl = `https://api.atlassian.com/ex/confluence/${JUDGE_SITE}`;
+    const calls = await jiraCallsFor({ app: { ...app, tenantApiBaseUrl } });
+    assert.equal(comments(calls).length, 1);
+    assert.ok(calls.every((c) => c.path.startsWith(`/ex/jira/${JUDGE_SITE}/rest/api/3/`)));
   });
 });
 

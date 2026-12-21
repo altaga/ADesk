@@ -36,7 +36,7 @@ Read this file first. Then read [`apps/forge/manifest.yml`](./apps/forge/manifes
 | [`apps/cloud/scripts/`](./apps/cloud/scripts) | Operator verification scripts that act on live infrastructure; most of them read `secrets.env` |
 | [`apps/edge-api/app/`](./apps/edge-api/app) | FastAPI edge service (routes in section 4.5) |
 | [`apps/edge-api/tests/`](./apps/edge-api/tests) | 20 pytest tests |
-| [`apps/cloud/test/`](./apps/cloud/test) | 26 tests: the real Worker in Miniflare, A2A, shared nodes, relay analysis |
+| [`apps/cloud/test/`](./apps/cloud/test) | 27 tests: the real Worker in Miniflare, A2A, shared nodes, relay analysis |
 | [`apps/forge/test/`](./apps/forge/test) | 11 tests of the Forge backend with the platform packages replaced |
 | [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) | CI: type checks, all test suites and the UI build |
 | [`apps/node-agent/`](./apps/node-agent) | Outbound agent `adesk_agent.py`, systemd unit, 3 pytest tests |
@@ -155,7 +155,7 @@ Scopes: `storage:app`, `read:jira-work`, `write:jira-work`, `read:jira-user`, `r
 | `POST /api/v1/nodes/:nodeId/proxy` | HMAC bridge and site ownership | Proxies `/health` or `/api/*` to the node |
 | `POST /api/v1/ai/complete` | HMAC bridge | Workers AI, `cloud_fast` or `cloud_heavy` |
 
-A2A JSON-RPC methods: `SendMessage` (aliases `message/send`, `tasks/send`, `SendStreamingMessage`), `GetTask` (`tasks/get`), `CancelTask` (`tasks/cancel`). Task states declared: `working`, `input-required`, `auth-required`, `completed`, `failed`, `canceled`, `rejected`. The code sets `working`, `auth-required`, `completed`, `failed` and `canceled`; `input-required` is declared but never set today; `rejected` is set when a user replies with a rejection word on `auth-required`. A `SendMessage` on a task in `auth-required` or `input-required` resumes that task. EdgeOps moves the Jira work item to the In Progress category when it starts and to Done when an execution succeeds. Agent card: name `ADesk EdgeOps`, skill `edge-diagnose`, `streaming: false`.
+A2A JSON-RPC methods: `SendMessage` (aliases `message/send`, `tasks/send`, `SendStreamingMessage`), `GetTask` (`tasks/get`), `CancelTask` (`tasks/cancel`). Task states declared: `working`, `input-required`, `auth-required`, `completed`, `failed`, `canceled`, `rejected`. The code sets `working`, `auth-required`, `completed`, `failed` and `canceled`; `input-required` is declared but never set today; `rejected` is set when a user replies with a rejection word on `auth-required`. A `SendMessage` on a task in `auth-required` or `input-required` resumes that task. EdgeOps moves the Jira work item to the In Progress category when it starts and to Done when an execution succeeds. It calls Jira as the user who assigned the work item, at the `tenantApiBaseUrl` of the token, always on the Jira path even when the token names Confluence (`fit.ts`). Agent card: name `ADesk EdgeOps`, skill `edge-diagnose`, `streaming: false`.
 
 ### 4.5 Edge API routes (authoritative: `apps/edge-api/app/main.py`)
 
@@ -233,13 +233,14 @@ A `run` proposal that only starts or restarts the kiosk through `systemctl` or `
 | USB intrusion → work item → closed on removal | verified 2026-12-19 | Work item ADESK-17, created 14:39 and closed 14:40 (UTC−5) |
 | Edge Python services | verified 2026-12-21 | 20 tests pass in `apps/edge-api`, 3 in `apps/node-agent` |
 | TypeScript packages | verified 2026-12-20 | `tsc --noEmit` clean in `shared`, `cloud`, `forge`, `desk-ui` |
-| EdgeOps diagnosis, approval pause, patch → build → OTA | not verified in this snapshot | Code in `AgentTaskDO.ts`, `diagnose.ts`, `agent.py`, `firmware_patch.py`, `ota.py`; the team reports runs on its hardware during development |
+| EdgeOps firmware patch → build → OTA | not verified in this snapshot | Code in `AgentTaskDO.ts`, `diagnose.ts`, `agent.py`, `firmware_patch.py`, `ota.py`; the team reports runs on its hardware during development |
 | Local and cloud chat with fenced tools | not verified in this snapshot | `router.py`, `resolver.ts`, `test_router_and_fenced_tool_execution` |
 | Exact-argument command allowlist | verified 2026-12-20 | `guardrails.py`; tests `test_readonly_allowlist_matches_exact_argument_shapes`, `test_catastrophic_blocklist_sees_through_paths_and_split_flags` |
 | Workspace reader withholds secret files | verified 2026-12-20 | `workspace.py`; test `test_workspace_never_lists_or_reads_device_secrets` |
 | Rovo `ADesk Triage` live telemetry & diagnostics | verified 2026-12-20 | Live Rovo session (`list-nodes`, telemetry, `uname -a`) |
 | A2A tasks bound to their site; explicit approve or reject | deployed 2026-12-20 | Live relay (`AgentTaskDO.ts`, `jsonrpc.ts`), EdgeOps session verified on `ADESK-18` |
-| Shared node routing, guest analysis and A2A approval flow | verified 2026-12-21, in tests | 26 tests pass in `apps/cloud/test` |
+| Shared node routing, guest analysis and A2A approval flow | verified 2026-12-21, in tests | 27 tests pass in `apps/cloud/test` |
+| EdgeOps from Jira: assignment, diagnosis, In Progress, `approve` in the session, kiosk recovery, result comment, Done | verified 2026-12-21 | Work item ADESK-19 on the private development site. Not yet run from a guest site that has Rovo; the guest path is covered in tests |
 | Install from the shared link on a new Jira site, triage comment, diagnosis, approval and recovery | verified 2026-12-21 | Private test site: work items KAN-4 and KAN-5 closed after one approval each. EdgeOps and Rovo chat were not available on that site |
 | Forge approvals, storage paging and error mapping | verified 2026-12-21, in tests | 11 tests pass in `apps/forge/test` |
 | Signed, single-use approvals checked on the edge | planned | Roadmap |
@@ -251,7 +252,7 @@ Planned roadmap:
 1. **Cryptographic single-use approvals on the edge:** signed approval tokens bound to the exact action, content hash, target node and approver.
 2. **Hash-bound model patches:** persist and apply the exact unified diff reviewed by the operator rather than regenerating at execution time.
 3. **Per-installation relay credentials:** separate signing secrets per Atlassian installation.
-4. **Custom UI tests:** component and browser tests, next to the existing 60 tests (`edge-api`: 20, `node-agent`: 3, `cloud`: 26, `forge`: 11).
+4. **Custom UI tests:** component and browser tests, next to the existing 61 tests (`edge-api`: 20, `node-agent`: 3, `cloud`: 27, `forge`: 11).
 5. **Atlassian Marketplace publishing:** promote from private Forge app distribution to a public Marketplace listing.
 
 ---

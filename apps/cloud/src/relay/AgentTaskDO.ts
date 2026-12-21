@@ -533,7 +533,7 @@ export class AgentTaskDO implements DurableObject {
         },
       );
       if (!resp.ok) {
-        logJiraFailure("read_issue", resp.status);
+        await logJiraFailure("read_issue", resp);
         return null;
       }
       const data = (await resp.json()) as {
@@ -573,7 +573,7 @@ export class AgentTaskDO implements DurableObject {
         },
       );
       if (!trResp.ok) {
-        logJiraFailure("list_transitions", trResp.status);
+        await logJiraFailure("list_transitions", trResp);
         return false;
       }
       const trData = (await trResp.json()) as {
@@ -605,7 +605,7 @@ export class AgentTaskDO implements DurableObject {
           body: JSON.stringify({ transition: { id: match.id } }),
         },
       );
-      if (!doTr.ok) logJiraFailure("transition_issue", doTr.status);
+      if (!doTr.ok) await logJiraFailure("transition_issue", doTr);
       return doTr.ok;
     } catch {
       return false;
@@ -629,13 +629,23 @@ export class AgentTaskDO implements DurableObject {
         body: markdownToAdf(`**ADesk EdgeOps**\n\n${text}`),
       }),
     });
-    if (!resp.ok) logJiraFailure("comment", resp.status);
+    if (!resp.ok) await logJiraFailure("comment", resp);
   }
 }
 
 /** Jira updates are best effort, but a refused one must be visible. Never logs tokens or content. */
-function logJiraFailure(operation: string, status: number): void {
-  console.log(JSON.stringify({ level: "warn", msg: "jira_call_failed", operation, status }));
+async function logJiraFailure(operation: string, response: Response): Promise<void> {
+  let reason = "";
+  try {
+    // The gateway's own explanation, for example "Unauthorized; scope does not match".
+    const body = JSON.parse((await response.text()).slice(0, 2000)) as { message?: unknown };
+    if (typeof body.message === "string") reason = body.message.slice(0, 120);
+  } catch {
+    // The body is not a gateway error.
+  }
+  console.log(
+    JSON.stringify({ level: "warn", msg: "jira_call_failed", operation, status: response.status, reason }),
+  );
 }
 
 export type ReplyDecision = "approve" | "reject" | "unclear";
