@@ -366,11 +366,11 @@ You need a Jira Cloud site where you can install apps, and the installation link
 
 | Step | Do this | You should see |
 |---|---|---|
-| 1 | Install ADesk, then create a work item such as *Edge kiosk at the front desk stopped answering* | A triage comment from ADesk with the node's live readings |
+| 1 | Install ADesk and wait for *Installation successful*, which can take about a minute. Then create a work item such as *Edge kiosk at the front desk stopped answering* | A triage comment from ADesk with the node's live readings |
 | 2 | On the work item, select the apps icon next to the title, then **ADesk Edge Desk**. Allow access if Jira asks. The first load can take about 20 seconds | The board is `ONLINE` and named as a shared evaluation node |
 | 3 | Select **Inject Fault** | A real process stops on the node, and Kiosk changes to `STOPPED` |
-| 4 | Select **Diagnose** | A brief written from the live state of the node |
-| 5 | Under **Pending HITL Approvals**, select **Approve & Run** on *Restart the kiosk service* | Kiosk returns to `RUNNING`, Jira gets an audit comment, and the work item moves to Done |
+| 4 | Select **Diagnose**, then scroll down in the panel | A brief written from the live state of the node |
+| 5 | Under **Pending HITL Approvals**, select **Approve & Run** on *Restart the kiosk service*, then refresh the page | Kiosk returns to `RUNNING`, Jira gets an audit comment, and the work item moves to Done |
 | 6 | In **Shell & Files**, run `uname -a`, then `touch note.txt` | The first runs at once. The second waits in **HITL** until you approve it |
 | 7 | *Needs Rovo.* Repeat steps 1 to 3 with a new work item, assign it to **ADesk EdgeOps**, wait for its proposal, and reply `approve` | The remote agent diagnoses, waits for you, restarts the service, comments the result and moves the work item to Done |
 | 8 | *Needs Rovo.* In Rovo chat, ask **ADesk Triage** *Which edge nodes are online, and how is each one doing?* | Live nodes and telemetry through Forge actions |
