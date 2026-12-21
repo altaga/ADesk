@@ -337,7 +337,7 @@ The live endpoints and Jira records below were verified on **19 and 20 December 
 | Edge API tests in [`apps/edge-api/tests`](./apps/edge-api/tests) | 20 passed |
 | Node agent tests in [`apps/node-agent/tests`](./apps/node-agent/tests) | 3 passed |
 | Relay and A2A tests in [`apps/cloud/test`](./apps/cloud/test), against the real Worker in a local `workerd` | 25 passed |
-| Forge backend tests in [`apps/forge/test`](./apps/forge/test) | 9 passed |
+| Forge backend tests in [`apps/forge/test`](./apps/forge/test) | 11 passed |
 | `tsc --noEmit` in `shared`, `cloud`, `forge` and `desk-ui` | No errors |
 | Jira records on our development site | ADESK-17 opened and closed by ADesk, ADESK-15 opened by ADesk, both on 19 December 2026 |
 
@@ -367,14 +367,41 @@ You need a Jira Cloud site where you can install apps, and the installation link
 | Step | Do this | You should see |
 |---|---|---|
 | 1 | Install ADesk, then create a work item such as *Edge kiosk at the front desk stopped answering* | A triage comment from ADesk with the node's live readings |
-| 2 | Open **ADesk Edge Desk** on the work item and allow access when Jira asks | The board is `ONLINE` and named as a shared evaluation node |
+| 2 | On the work item, select the apps icon next to the title, then **ADesk Edge Desk**. Allow access if Jira asks | The board is `ONLINE` and named as a shared evaluation node |
 | 3 | Select **Inject Fault** | A real process stops on the node, and Kiosk changes to `STOPPED` |
 | 4 | Select **Diagnose** | A brief written from the live state of the node |
-| 5 | Assign the work item to **ADesk EdgeOps**, wait for its proposal, and reply `approve` | The service runs again, EdgeOps comments the result, and the work item moves to Done |
+| 5 | Under **Pending HITL Approvals**, select **Approve & Run** on *Restart the kiosk service* | Kiosk returns to `RUNNING`, Jira gets an audit comment, and the work item moves to Done |
 | 6 | In **Shell & Files**, run `uname -a`, then `touch note.txt` | The first runs at once. The second waits in **HITL** until you approve it |
-| 7 | In Rovo chat, ask **ADesk Triage** *Which edge nodes are online, and how is each one doing?* | Live nodes and telemetry through Forge actions |
+| 7 | *Needs Rovo.* Repeat steps 1 to 3 with a new work item, assign it to **ADesk EdgeOps**, wait for its proposal, and reply `approve` | The remote agent diagnoses, waits for you, restarts the service, comments the result and moves the work item to Done |
+| 8 | *Needs Rovo.* In Rovo chat, ask **ADesk Triage** *Which edge nodes are online, and how is each one doing?* | Live nodes and telemetry through Forge actions |
 
-The button **Recover** does step 5 without the agent. If the kiosk is already stopped at step 2, another judge left it that way: go on from step 4.
+If the kiosk is already stopped at step 2, another judge left it that way: go on from step 4.
+
+**Rovo on new sites.** Steps 1 to 6 do not need Rovo. Steps 7 and 8 need Rovo to be active, and Atlassian does not always activate it on a newly created site. If the top bar has no Rovo button, or **ADesk EdgeOps** is missing from the assignee list, use a site that already has Rovo. If you activate Rovo after you install ADesk, reinstall ADesk so that its agents register ([ROVO-1239](https://jira.atlassian.com/browse/ROVO-1239)).
+
+These captures come from a new Jira site that installed ADesk with the same link:
+
+<p align="center">
+  <img src="./docs/images/judge-1-install.png" alt="Atlassian install dialog reporting Installation successful for ADesk on Jira" width="620"><br>
+  <sub><strong>Step 1.</strong> ADesk installed from the link in the submission form</sub>
+</p>
+
+<p align="center">
+  <img src="./docs/images/judge-2-open-panel.png" alt="Apps menu next to the Jira work item title with ADesk Edge Desk" width="520"><br>
+  <sub><strong>Step 2.</strong> The apps icon next to the title opens ADesk Edge Desk</sub>
+</p>
+
+<table>
+  <tr>
+    <td align="center" valign="top"><img src="./docs/images/judge-3-fault.png" alt="ADesk Edge Desk with the board ONLINE, the kiosk STOPPED and one approval pending" width="400"><br><sub><strong>Step 3.</strong> The kiosk process is stopped and an approval waits</sub></td>
+    <td align="center" valign="top"><img src="./docs/images/judge-4-diagnosis.png" alt="ADesk diagnosis with live CPU, memory, disk, uptime and kiosk state from the shared node" width="400"><br><sub><strong>Step 4.</strong> The brief quotes the live state of the node</sub></td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="./docs/images/judge-5-recovered.png" alt="Jira work item in Done with the board ONLINE and the kiosk RUNNING after the approval" width="820"><br>
+  <sub><strong>Step 5.</strong> One approval later, the kiosk runs and Jira moved the work item to Done</sub>
+</p>
 
 The shared node has no device attached, so firmware patches and OTA are refused there and run only on nodes paired with your own site. To pair one in Docker, open **ADesk Fleet & Approvals**, select **Pair New Board** and run the command it shows.
 

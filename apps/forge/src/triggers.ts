@@ -179,7 +179,7 @@ export async function onIssueCreatedTrigger(event: IssueCreatedEvent, context: T
         parts.push(`Inspected files: ${(data.inspected_files ?? []).join(", ")}`);
       }
       if (data.diff_preview?.diff) {
-        parts.push(`Proposed diff preview:\n${data.diff_preview.diff.slice(0, 1600)}`);
+        parts.push(`Proposed diff preview:\n\`\`\`diff\n${data.diff_preview.diff.slice(0, 1600)}\n\`\`\``);
       }
 
       const prop = data.proposed_action;

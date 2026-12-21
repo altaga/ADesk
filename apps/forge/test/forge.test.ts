@@ -11,6 +11,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 let nodeReply: (path: string, payload: any) => Response;
 let sent: Array<{ path: string; payload: any }>;
 let transitions: string[];
+let comments: any[];
 let world: ForgeWorld;
 
 const jira: ForgeWorld["jira"] = async (path, init) => {
@@ -26,13 +27,17 @@ const jira: ForgeWorld["jira"] = async (path, init) => {
       ],
     });
   }
-  if (init?.method === "POST") return json({ id: "1" }, 201);
+  if (init?.method === "POST") {
+    if (path.endsWith("/comment")) comments.push(JSON.parse(init.body!).body);
+    return json({ id: "1" }, 201);
+  }
   return json({ key: "OPS-1", fields: { summary: "Kiosk is down", status: { name: "To Do", statusCategory: { key: "new" } } } });
 };
 
 beforeEach(() => {
   sent = [];
   transitions = [];
+  comments = [];
   nodeReply = () => json({ ok: true, data: {} });
   world = {
     store: new Map(),
@@ -151,6 +156,41 @@ test("a new work item about an edge node is triaged with the node's analysis", a
   const result = await forge.onIssueCreatedTrigger({ issue: { key: "OPS-1", fields: { summary: "Edge kiosk is down" } } }, { cloudId: SITE });
   assert.equal(result.commentPosted, true);
   assert.match(result.queuedApprovalId, /^apr_/);
+});
+
+test("a model that restarts the kiosk through systemctl queues the node's recovery, once", async () => {
+  const { invoke } = await load();
+  const relay = world.relay;
+  world.relay = async (url, init) =>
+    url.endsWith("/api/v1/ai/complete")
+      ? json({ ok: true, data: { content: "```run\nsystemctl start kiosk\n```", route_tier: "cloud_heavy", model: "m", latency_ms: 1 } })
+      : relay(url, init);
+  const proposed = ["systemctl start kiosk", "systemctl stop kiosk", "systemctl start kiosk; reboot"];
+  nodeReply = (path) =>
+    path === "/api/tools/parse-and-run"
+      ? json({ ok: true, data: { tool_steps: [], proposed_approvals: proposed.map((command) => ({ action_type: "shell", command, summary: "s" })) } })
+      : json({ ok: true, data: {} });
+  await invoke("runGuidedDiagnosis", { node_id: "node_1", selected_issue_key: "OPS-1" });
+  await invoke("runGuidedDiagnosis", { node_id: "node_1", selected_issue_key: "OPS-1" });
+  const { approvals } = (await invoke("listApprovals", { selected_issue_key: "OPS-1" })).data;
+  // Only the exact restart is translated; anything else still asks as the shell command it is.
+  assert.deepEqual(approvals.map((a: any) => a.action_type).sort(), ["recover_kiosk", "shell", "shell"]);
+  assert.ok(!sent.some((call) => call.path === "/api/agent/execute-decision"));
+});
+
+test("Jira comments are formatted text, never raw JSON or Markdown", async () => {
+  const { forge, invoke } = await load();
+  nodeReply = (path) =>
+    path === "/api/agent/analyze"
+      ? json({ ok: true, data: { ...PROPOSAL.data, analysis: "## Finding\nThe service is `stopped`.", telemetry: { hostname: "n" } } })
+      : json({ ok: true, data: { ok: true, action_type: "recover_kiosk", result: { state: "running", pid: 7 } } });
+  const { queuedApprovalId } = await forge.onIssueCreatedTrigger({ issue: { key: "OPS-1", fields: { summary: "Edge kiosk is down" } } }, { cloudId: SITE });
+  assert.ok(comments[0].content.some((node: any) => node.type === "heading" && node.content[0].text === "Finding"));
+  await invoke("decideApproval", { approval_id: queuedApprovalId, decision: "approve" });
+  const audit = JSON.stringify(comments[1]);
+  assert.match(audit, /Restart it/);
+  assert.match(audit, /running/);
+  assert.doesNotMatch(audit, /\\"|\*\*|pid/);
 });
 
 test("Rovo cannot queue an action type the node does not know", async () => {

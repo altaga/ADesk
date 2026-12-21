@@ -1,3 +1,4 @@
+import { markdownToAdf, type AdfNode } from "./adf";
 import api, { route } from "@forge/api";
 
 type AsAppFetchMethods = ReturnType<typeof api.asApp>;
@@ -316,12 +317,7 @@ export async function postJiraAuditComment(issueKey: string, commentBody: string
       body: {
         type: "doc",
         version: 1,
-        content: [
-          {
-            type: "paragraph",
-            content: [{ type: "text", text: commentBody }],
-          },
-        ],
+        content: markdownToAdf(commentBody).content,
       },
     }),
   });
@@ -342,7 +338,7 @@ async function postStructuredCommentWith(
     return false;
   }
 
-  const contentBlocks: Array<Record<string, unknown>> = [
+  const contentBlocks: AdfNode[] = [
     {
       type: "heading",
       attrs: { level: 3 },
@@ -366,11 +362,7 @@ async function postStructuredCommentWith(
   }
 
   if (params.diagnosticText.trim()) {
-    contentBlocks.push({
-      type: "codeBlock",
-      attrs: { language: "text" },
-      content: [{ type: "text", text: params.diagnosticText.trim().slice(0, 8000) }],
-    });
+    contentBlocks.push(...markdownToAdf(params.diagnosticText.trim().slice(0, 8000)).content);
   }
 
   if (params.runbooks.length > 0) {

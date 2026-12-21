@@ -192,6 +192,22 @@ function formatExecution(raw: string): string {
   }
 }
 
+const DECISION_TITLES: Record<string, string> = {
+  recover_kiosk: "Restart the kiosk service",
+  firmware_ota: "Update the device firmware",
+  firmware_codegen: "Change the device firmware",
+  firmware_rollback: "Roll back the device firmware",
+};
+
+/** Agent decisions travel as JSON; the operator reads what they do instead. */
+function approvalTitle(apr: { action_type: string; command: string }): string {
+  return DECISION_TITLES[apr.action_type] ?? apr.command;
+}
+
+function approvalDetail(apr: { action_type: string; issue_key: string | null; summary: string }): string {
+  return [apr.issue_key, apr.action_type, apr.summary].filter(Boolean).join(" · ");
+}
+
 function parseToolSteps(raw: string | null): ToolStep[] {
   if (!raw) return [];
   try {
@@ -924,9 +940,7 @@ export function App() {
             .map((apr) => (
               <div key={apr.approval_id} className="tool-step">
                 <div className="form-row">
-                  <strong className="grow">
-                    [{apr.action_type}] {apr.command}
-                  </strong>
+                  <strong className="grow">{approvalTitle(apr)}</strong>
                   <button
                     type="button"
                     className="btn btn-primary btn-sm"
@@ -944,7 +958,7 @@ export function App() {
                     Reject
                   </button>
                 </div>
-                <p className="brand-subtitle">{apr.summary}</p>
+                <p className="brand-subtitle">{approvalDetail(apr)}</p>
               </div>
             ))}
         </section>
@@ -1068,80 +1082,60 @@ export function App() {
         </button>
       </form>
 
-      <div className="data-table-wrap">
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th scope="col">Command</th>
-              <th scope="col">Status</th>
-              <th scope="col">Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            {approvals.map((apr) => (
-              <tr key={apr.approval_id}>
-                <td>
-                  <div className="field-input-mono">{apr.command}</div>
-                  <div className="brand-subtitle">
-                    {apr.issue_key ? `${apr.issue_key} · ` : ""}
-                    {apr.summary}
-                  </div>
-                  {apr.execution_output && <pre className="code-block">{formatExecution(apr.execution_output)}</pre>}
-                </td>
-                <td>
-                  <span
-                    className={`pill ${
-                      apr.status === "executed"
-                        ? "pill-ok"
-                        : apr.status === "pending"
-                          ? "pill-warn"
-                          : "pill-danger"
-                    }`}
-                  >
-                    {apr.status}
-                  </span>
-                </td>
-                <td>
-                  {apr.status === "pending" ? (
-                    <div className="form-row">
-                      <input
-                        aria-label={`Reason for ${apr.approval_id}`}
-                        className="field-input"
-                        value={decisionReasons[apr.approval_id] ?? ""}
-                        onChange={(e) =>
-                          setDecisionReasons((prev) => ({
-                            ...prev,
-                            [apr.approval_id]: e.target.value,
-                          }))
-                        }
-                        placeholder="Rationale"
-                      />
-                      <button
-                        type="button"
-                        className="btn btn-primary btn-sm"
-                        disabled={decidingId !== null}
-                        onClick={() => void handleDecision(apr.approval_id, "approve")}
-                      >
-                        {decidingId === apr.approval_id ? "Running…" : "Approve & Run"}
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-danger btn-sm"
-                    disabled={decidingId !== null}
-                        onClick={() => void handleDecision(apr.approval_id, "reject")}
-                      >
-                        Reject
-                      </button>
-                    </div>
-                  ) : (
-                    <span>{apr.status === "rejected" ? "Rejected by an operator" : "Approved by an operator"}</span>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <ul className="entry-list">
+        {approvals.map((apr) => (
+          <li key={apr.approval_id} className="approval-entry">
+            <div className="form-row">
+              <strong className="field-input-mono grow">{approvalTitle(apr)}</strong>
+              <span
+                className={`pill ${
+                  apr.status === "executed" ? "pill-ok" : apr.status === "pending" ? "pill-warn" : "pill-danger"
+                }`}
+              >
+                {apr.status}
+              </span>
+            </div>
+            <p className="brand-subtitle">{approvalDetail(apr)}</p>
+            {apr.execution_output && <pre className="code-block">{formatExecution(apr.execution_output)}</pre>}
+            {apr.status === "pending" ? (
+              <div className="form-row">
+                <input
+                  aria-label={`Reason for ${approvalTitle(apr)}`}
+                  className="field-input grow"
+                  value={decisionReasons[apr.approval_id] ?? ""}
+                  onChange={(e) =>
+                    setDecisionReasons((prev) => ({
+                      ...prev,
+                      [apr.approval_id]: e.target.value,
+                    }))
+                  }
+                  placeholder="Rationale"
+                />
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  disabled={decidingId !== null}
+                  onClick={() => void handleDecision(apr.approval_id, "approve")}
+                >
+                  {decidingId === apr.approval_id ? "Running…" : "Approve & Run"}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-danger btn-sm"
+                  disabled={decidingId !== null}
+                  onClick={() => void handleDecision(apr.approval_id, "reject")}
+                >
+                  Reject
+                </button>
+              </div>
+            ) : (
+              <p className="brand-subtitle">
+                {apr.status === "rejected" ? "Rejected by an operator" : "Approved by an operator"}
+              </p>
+            )}
+          </li>
+        ))}
+      </ul>
     </section>
   );
 

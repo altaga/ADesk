@@ -790,7 +790,22 @@ async function executeChatPipeline(params: {
 
   const queuedApprovals: unknown[] = [];
   if (params.nodeId && proposedApprovals.length > 0) {
-    for (const proposal of proposedApprovals) {
+    toolSteps = toolSteps.map((step) =>
+      isKioskServiceCommand(step.target) ? { ...step, target: "recover_kiosk" } : step,
+    );
+    const pending = (await listApprovalsStore(params.siteId, params.issueKey)).filter(
+      (a) => a.status === "pending" && a.node_id === params.nodeId && a.issue_key === params.issueKey,
+    );
+    for (const proposal of proposedApprovals.map(asKioskRecovery)) {
+      const waiting = pending.find(
+        (a) =>
+          a.action_type === proposal.action_type &&
+          (a.action_type === "recover_kiosk" || a.command === proposal.command),
+      );
+      if (waiting) {
+        queuedApprovals.push(waiting);
+        continue;
+      }
       const createdApr = await createApprovalStore({
         siteId: params.siteId,
         nodeId: params.nodeId,
@@ -801,6 +816,7 @@ async function executeChatPipeline(params: {
         requestedBy: params.actor,
       });
       queuedApprovals.push(createdApr);
+      pending.push(createdApr);
       await appendAuditStore({
         siteId: params.siteId,
         nodeId: params.nodeId,
@@ -831,6 +847,25 @@ async function executeChatPipeline(params: {
       assistant_message: savedAssistant,
       queued_approvals: queuedApprovals,
     },
+  };
+}
+
+/** Models like to restart the kiosk through an init system, which edge nodes do not use for it. */
+function isKioskServiceCommand(command: unknown): boolean {
+  return (
+    typeof command === "string" &&
+    /^(sudo\s+)?(systemctl\s+(re)?start\s+kiosk(\.service)?|service\s+kiosk\s+(re)?start)$/i.test(command.trim())
+  );
+}
+
+/** Queues the node's own kiosk recovery instead, so the operator approves the action that will run. */
+function asKioskRecovery<T extends { action_type: string; command: string; summary: string }>(proposal: T): T {
+  if (!isKioskServiceCommand(proposal.command)) return proposal;
+  return {
+    ...proposal,
+    action_type: "recover_kiosk",
+    command: JSON.stringify({ action_type: "recover_kiosk" }),
+    summary: "Restart the stopped kiosk service on this node",
   };
 }
 
@@ -1000,6 +1035,25 @@ resolver.define("createApproval", async (req) => {
   return { ok: true, data: { approval } };
 });
 
+/** What an approval does, without the JSON that carries an agent decision. */
+export function approvalLabel(approval: { action_type: string; command: string; summary: string }): string {
+  return approval.command.trim().startsWith("{") ? approval.summary : `\`${approval.command}\``;
+}
+
+/** The part of an execution result that a person reads in a Jira comment. */
+export function executionNote(data: unknown): string {
+  const outer = (data ?? {}) as Record<string, unknown>;
+  const inner = (outer.result && typeof outer.result === "object" ? outer.result : outer) as Record<string, unknown>;
+  const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
+  const lines: string[] = [];
+  if (typeof inner.exit_code === "number") lines.push(`Exit code: **${inner.exit_code}**`);
+  if (text(inner.state)) lines.push(`Service state: **${text(inner.state)}**`);
+  if (text(inner.message)) lines.push(text(inner.message));
+  const output = [text(inner.stdout), text(inner.stderr)].filter(Boolean).join("\n").slice(0, 400);
+  if (output) lines.push(`\`\`\`\n${output}\n\`\`\``);
+  return lines.join("\n");
+}
+
 /** A 200 from the node only says that it answered: the command or action itself must have worked. */
 export function executionSucceeded(data: unknown): boolean {
   if (!data || typeof data !== "object") return false;
@@ -1049,7 +1103,7 @@ resolver.define("decideApproval", async (req) => {
     if (approval.issue_key) {
       await postJiraAuditComment(
         approval.issue_key,
-        `ADesk HITL Decision [${approval.approval_id}]: REJECTED on node ${approval.node_id} for command \`${approval.command}\`.`,
+        `**ADesk approval rejected:** ${approvalLabel(approval)}\nNode ${approval.node_id} · ${approval.approval_id}`,
       );
     }
     return { ok: true, data: { approval } };
@@ -1122,10 +1176,9 @@ resolver.define("decideApproval", async (req) => {
   });
 
   if (approval.issue_key) {
-    const snippet = approval.execution_output ? `\nOutput: ${approval.execution_output.slice(0, 400)}` : "";
     await postJiraAuditComment(
       approval.issue_key,
-      `ADesk HITL Decision [${approval.approval_id}]: ${approval.status.toUpperCase()} on node ${approval.node_id} for command \`${approval.command}\`.${snippet}`,
+      `**ADesk approval ${approval.status}:** ${approvalLabel(approval)}\n${executionNote(execResp.data ?? execResp.error)}\nNode ${approval.node_id} · ${approval.approval_id}`,
     );
     if (approval.status === "executed") {
       await transitionJiraIssue(approval.issue_key, "done");
