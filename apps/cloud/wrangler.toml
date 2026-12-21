@@ -1,0 +1,33 @@
+name = "adesk-relay"
+main = "src/index.ts"
+compatibility_date = "2025-11-01"
+
+[vars]
+ALLOWED_ORIGINS = ""
+# FORGE_APP_ARI is set as a Worker secret (wrangler secret put FORGE_APP_ARI).
+# Required for A2A FIT verification; fails closed (401) if unset.
+
+[[d1_databases]]
+binding = "DB"
+database_name = "adesk-db"
+database_id = "<your-d1-database-id>"
+migrations_dir = "migrations"
+
+[[durable_objects.bindings]]
+name = "NODE_RELAY"
+class_name = "NodeRelay"
+
+[[durable_objects.bindings]]
+name = "AGENT_TASK"
+class_name = "AgentTaskDO"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["NodeRelay"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["AgentTaskDO"]
+
+[ai]
+binding = "AI"

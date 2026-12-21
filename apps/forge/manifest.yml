@@ -1,0 +1,388 @@
+modules:
+  jira:issuePanel:
+    - key: adesk-issue-panel
+      resource: desk-ui
+      resolver:
+        function: desk-resolver
+      title: ADesk Edge Desk
+      icon: resource:agent-resources;icons/adesk-app.svg
+  jira:globalPage:
+    - key: adesk-global-page
+      resource: desk-ui
+      resolver:
+        function: desk-resolver
+      title: ADesk Fleet & Approvals
+      route: adesk
+      icon: resource:agent-resources;icons/adesk-app.svg
+  rovo:agent:
+    - key: adesk-triage-agent
+      name: ADesk Triage
+      icon: resource:agent-resources;icons/adesk-triage.svg
+      description: >
+        Incident Manager and Triage agent for edge fleets. Correlates live
+        telemetry and Confluence runbooks, routes firmware/OTA faults to ADesk
+        EdgeOps, and assigns physical/hardware alerts to on-site Field Engineers.
+      prompt: >
+        You are ADesk Triage, the Incident Manager and Dispatcher for ADesk edge
+        fleets. Always ground your decisions in real Atlassian context (Jira
+        issues and Confluence runbooks) and real edge node observations fetched
+        via your tools (including analyze-edge-code for firmware inspection).
+        Never invent metrics or file contents. Use assign-jira-issue to route
+        software/firmware/OTA faults to "edgeops" (ADesk EdgeOps) and physical,
+        network, power, or USB hardware security alerts to "field_tech" (the
+        on-site Field Engineer), automatically moving tickets to In Progress.
+        For any mutating firmware patch/OTA or shell action, queue ONE single
+        Human-in-the-Loop approval via request-node-approval whose summary
+        explicitly states the full atomic pipeline that approving will execute
+        (apply patch -> compile with PlatformIO with auto-rollback on failure
+        -> push wireless OTA to M5Core). Never ask for multiple sequential
+        confirmations for the same change.
+      conversationStarters:
+        - Triage this Jira incident and assign it to the right owner
+        - Check connected edge nodes and live telemetry
+        - Correlate this Jira issue with Confluence runbooks
+      skills:
+        - adesk-edge-ops
+      actions:
+        - list-nodes
+        - get-node-telemetry
+        - read-node-file
+        - run-readonly-diagnostic
+        - analyze-edge-code
+        - get-m5core-ota-status
+        - request-node-approval
+        - assign-jira-issue
+        - get-connected-context
+        - get-teamwork-graph
+  rovo:skill:
+    - key: adesk-edge-ops
+      source:
+        dir: skills/adesk-edge-ops
+      dependencies:
+        tools:
+          - list-nodes
+          - get-node-telemetry
+          - read-node-file
+          - run-readonly-diagnostic
+          - analyze-edge-code
+          - get-m5core-ota-status
+          - request-node-approval
+          - assign-jira-issue
+          - get-connected-context
+          - get-teamwork-graph
+  rovo:mcp:
+    - key: adesk-mcp-server
+      name: ADesk Edge MCP
+      tools:
+        - list-nodes
+        - get-node-telemetry
+        - read-node-file
+        - run-readonly-diagnostic
+        - analyze-edge-code
+        - get-m5core-ota-status
+        - request-node-approval
+        - assign-jira-issue
+        - get-connected-context
+        - get-teamwork-graph
+  # Codegeist ADesk EdgeOps — assignable remote agent (A2A 1.0 polling)
+  rovo:agentConnector:
+    - key: adesk-edgeops-agent
+      name: ADesk EdgeOps
+      description: >
+        Assignable autonomous executor for Jira work items. Diagnoses paired
+        Jetson/M5Core edge nodes, previews firmware diffs under single-step HITL
+        Change Approval, pushes wireless OTA updates, and resolves tickets to
+        Done.
+      icon: resource:agent-resources;icons/adesk-edgeops.svg
+      productContexts:
+        - jira
+      conversationStarters:
+        - Diagnose the assigned edge incident
+        - Check live kiosk / node health
+        - Propose an authorized recovery action
+      protocols:
+        agent2Agent:
+          version: "1.0"
+          jsonRpcTransport:
+            endpoint: a2a-json-rpc
+            streaming: false
+  action:
+    - key: list-nodes
+      name: List Edge Nodes
+      function: fn-list-nodes
+      actionVerb: GET
+      description: List edge nodes paired with the current Atlassian site and check
+        online status.
+    - key: list-node-workspace
+      name: List Node Workspace
+      function: fn-list-workspace
+      actionVerb: GET
+      description: List path-safe files and directories in a paired edge node workspace.
+      inputs:
+        nodeId:
+          title: Node ID
+          description: Target edge node id (node_…) or friendly name (e.g. kratos-jetson).
+          type: string
+          required: true
+        dir:
+          title: Directory
+          description: Relative workspace directory to list (default ".").
+          type: string
+          required: false
+    - key: get-node-telemetry
+      name: Get Node Telemetry
+      function: fn-get-telemetry
+      actionVerb: GET
+      description: Fetch real CPU, memory, disk, OS, uptime, and GPU telemetry from a
+        paired edge node.
+      inputs:
+        nodeId:
+          title: Node ID
+          description: Target edge node id (node_…) or friendly name (e.g. kratos-jetson).
+          type: string
+          required: true
+    - key: read-node-file
+      name: Read Node File
+      function: fn-read-file
+      actionVerb: GET
+      description: Read a path-safe workspace file from a paired edge node.
+      inputs:
+        nodeId:
+          title: Node ID
+          description: Target edge node id (node_…) or friendly name (e.g. kratos-jetson).
+          type: string
+          required: true
+        path:
+          title: File Path
+          description: Relative path within the edge workspace root.
+          type: string
+          required: true
+    - key: run-readonly-diagnostic
+      name: Run Read-Only Diagnostic
+      function: fn-run-diagnostic
+      actionVerb: GET
+      description: Run an allowlisted read-only diagnostic command (e.g. git status,
+        uptime, df) on a paired edge node.
+      inputs:
+        nodeId:
+          title: Node ID
+          description: Target edge node id (node_…) or friendly name (e.g. kratos-jetson).
+          type: string
+          required: true
+        command:
+          title: Command
+          description: Read-only diagnostic command to execute on the edge node.
+          type: string
+          required: true
+    - key: request-node-approval
+      name: Request Node Approval
+      function: fn-request-approval
+      actionVerb: CREATE
+      description: Queue a mutating shell, patch, or deploy command for
+        Human-in-the-Loop approval in Jira.
+      inputs:
+        nodeId:
+          title: Node ID
+          description: Target edge node id (node_…) or friendly name (e.g. kratos-jetson).
+          type: string
+          required: true
+        command:
+          title: Command
+          description: Command to queue for human approval.
+          type: string
+          required: true
+        summary:
+          title: Summary
+          description: Clear summary of why the action is needed.
+          type: string
+          required: true
+        issueKey:
+          title: Issue Key
+          description: Optional Jira issue key to attach to the approval record.
+          type: string
+          required: false
+        actionType:
+          title: Action Type
+          description: Action category (shell, patch, or deploy).
+          type: string
+          required: false
+    - key: get-connected-context
+      name: Get Connected Context
+      function: fn-connected-context
+      actionVerb: GET
+      description: Retrieve Jira issue details and search related Confluence runbooks
+        for context.
+      inputs:
+        issueKey:
+          title: Issue Key
+          description: Optional Jira issue key (e.g. OPS-12).
+          type: string
+          required: false
+        query:
+          title: Search Query
+          description: Optional search keywords for Confluence runbooks.
+          type: string
+          required: false
+    - key: get-teamwork-graph
+      name: Get Teamwork Graph Context
+      function: fn-teamwork-graph
+      actionVerb: GET
+      description: Retrieve Teamwork Graph relationships linking Jira tickets, stakeholders, Confluence runbooks, and site context.
+      inputs:
+        issueKey:
+          title: Issue Key
+          description: Optional Jira issue key (e.g. OPS-12).
+          type: string
+          required: false
+    - key: analyze-edge-code
+      name: Analyze Edge Code & Decide
+      function: fn-analyze-edge-code
+      actionVerb: GET
+      description: Ask the paired Jetson edge node to inspect real firmware/workspace code, live telemetry, and M5Core OTA reachability against a Jira issue or question, returning an engineering decision and unified diff preview.
+      inputs:
+        nodeId:
+          title: Node ID
+          description: Target edge node id (node_…) or friendly name (e.g. kratos-jetson).
+          type: string
+          required: true
+        issueKey:
+          title: Issue Key
+          description: Optional Jira issue key to pull live summary and description from Atlassian.
+          type: string
+          required: false
+        prompt:
+          title: Analysis Prompt
+          description: Question or change request for the Jetson to analyze in firmware code.
+          type: string
+          required: false
+        targetHost:
+          title: M5Core Target Host
+          description: Optional M5Core LAN IP or mDNS host (default caja-pasele.local).
+          type: string
+          required: false
+    - key: get-m5core-ota-status
+      name: Get M5Core OTA Status
+      function: fn-m5core-ota-status
+      actionVerb: GET
+      description: Check PlatformIO readiness and latest compiled M5Stack Core2 firmware binary status on the paired Jetson node.
+      inputs:
+        nodeId:
+          title: Node ID
+          description: Target edge node id (node_…) or friendly name (e.g. kratos-jetson).
+          type: string
+          required: true
+    - key: assign-jira-issue
+      name: Assign Jira Issue
+      function: fn-assign-issue
+      actionVerb: UPDATE
+      description: Assign a Jira issue to ADesk EdgeOps ("edgeops"), the on-site Field Engineer ("field_tech"), or a specific Jira user/accountId, move it to In Progress, and post a triage rationale comment.
+      inputs:
+        issueKey:
+          title: Issue Key
+          description: Target Jira issue key (e.g. ADESK-1).
+          type: string
+          required: true
+        target:
+          title: Target Owner
+          description: Use "edgeops" for firmware/OTA faults, "field_tech" for physical/network/USB issues, or a specific displayName/accountId.
+          type: string
+          required: true
+        reason:
+          title: Triage Rationale
+          description: Concise technical reason for this routing decision.
+          type: string
+          required: false
+  trigger:
+    - key: adesk-issue-created-trigger
+      function: fn-issue-trigger
+      events:
+        - avi:jira:created:issue
+    - key: adesk-issue-assigned-trigger
+      function: fn-issue-assigned
+      events:
+        - avi:jira:assigned:issue
+    - key: adesk-app-installed-trigger
+      function: fn-app-installed
+      events:
+        - avi:forge:installed:app
+    - key: adesk-app-preuninstall-trigger
+      function: fn-app-preuninstall
+      events:
+        - avi:forge:preuninstall:app
+  webtrigger:
+    - key: adesk-incident-webtrigger
+      function: fn-incident-webtrigger
+  endpoint:
+    - key: a2a-json-rpc
+      remote: adesk-agent-remote
+      route:
+        path: /a2a/json-rpc
+      auth:
+        appSystemToken:
+          enabled: true
+        appUserToken:
+          enabled: true
+  function:
+    - key: desk-resolver
+      handler: index.resolverHandler
+    - key: fn-list-nodes
+      handler: index.listNodesAction
+    - key: fn-list-workspace
+      handler: index.listNodeWorkspaceAction
+    - key: fn-get-telemetry
+      handler: index.getNodeTelemetryAction
+    - key: fn-read-file
+      handler: index.readNodeFileAction
+    - key: fn-run-diagnostic
+      handler: index.runReadonlyDiagnosticAction
+    - key: fn-request-approval
+      handler: index.requestNodeApprovalAction
+    - key: fn-connected-context
+      handler: index.getConnectedContextAction
+    - key: fn-teamwork-graph
+      handler: index.getTeamworkGraphAction
+    - key: fn-analyze-edge-code
+      handler: index.analyzeEdgeCodeAction
+    - key: fn-m5core-ota-status
+      handler: index.getM5CoreOtaStatusAction
+    - key: fn-assign-issue
+      handler: index.assignJiraIssueAction
+    - key: fn-issue-trigger
+      handler: index.onIssueCreatedTrigger
+    - key: fn-issue-assigned
+      handler: index.onIssueAssignedTrigger
+    - key: fn-app-installed
+      handler: index.onAppInstalledTrigger
+    - key: fn-app-preuninstall
+      handler: index.onAppPreuninstallTrigger
+    - key: fn-incident-webtrigger
+      handler: index.incidentWebtriggerHandler
+resources:
+  - key: desk-ui
+    path: static/desk-ui/dist
+  - key: agent-resources
+    path: resources
+remotes:
+  - key: adesk-agent-remote
+    baseUrl: https://adesk-relay.your-subdomain.workers.dev
+    operations:
+      - fetch
+      - compute
+permissions:
+  scopes:
+    - storage:app
+    - read:jira-work
+    - write:jira-work
+    - read:jira-user
+    - read:confluence-content.summary
+    - search:confluence
+    - read:app-user-token
+    - read:app-system-token
+  external:
+    fetch:
+      backend:
+        - address: https://adesk-relay.your-subdomain.workers.dev
+app:
+  runtime:
+    name: nodejs22.x
+  id: ari:cloud:ecosystem::app/<your-forge-app-id>

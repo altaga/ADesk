@@ -1,0 +1,24 @@
+{
+  "name": "@adesk/forge",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "ui:build": "npm --prefix static/desk-ui run build",
+    "lint": "forge lint"
+  },
+  "dependencies": {
+    "@forge/api": "^8.6.0",
+    "@forge/kvs": "^2.1.2",
+    "@forge/resolver": "^1.6.14"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.2"
+  },
+  "overrides": {
+    "css-what": "^8.1.0",
+    "glob": "^14.0.9",
+    "minimatch": "^11.0.13"
+  }
+}

@@ -1,0 +1,16 @@
+[Unit]
+Description=ADesk Outbound Edge Node Agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=adesk
+WorkingDirectory=/opt/adesk/apps/node-agent
+EnvironmentFile=/etc/adesk/agent.env
+ExecStart=/opt/adesk/.venv/bin/python /opt/adesk/apps/node-agent/adesk_agent.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

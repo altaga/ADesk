@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 360" role="img" aria-labelledby="edgeops-icon-title">
+  <title id="edgeops-icon-title">EdgeOps by ADesk</title>
+  <rect width="360" height="360" rx="72" fill="#020D33"/>
+  <g transform="translate(56 76)">
+    <path fill="#FF6000" d="M0 0H143C204 0 248 44 248 104S204 208 143 208H0V142H155Q178 142 178 119V89Q178 66 155 66H0ZM43 85H156V123H43Z"/>
+  </g>
+</svg>

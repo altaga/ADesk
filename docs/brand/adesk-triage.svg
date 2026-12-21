@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 360" role="img" aria-labelledby="adesk-triage-title">
+  <title id="adesk-triage-title">ADesk Triage</title>
+  <rect width="360" height="360" fill="#020D33"/>
+  <g transform="translate(6 0)">
+    <path d="M124 180H148L193 135H238" fill="none" stroke="#FFFFFF" stroke-width="18" stroke-linejoin="round"/>
+    <path d="M148 180L193 225H238" fill="none" stroke="#FFFFFF" stroke-width="18" stroke-linejoin="round"/>
+    <path d="M222 108L250 135L222 162" fill="none" stroke="#FFFFFF" stroke-width="18" stroke-linejoin="miter"/>
+    <path d="M222 198L250 225L222 252" fill="none" stroke="#FFFFFF" stroke-width="18" stroke-linejoin="miter"/>
+    <circle cx="106" cy="180" r="22" fill="#FF6000"/>
+  </g>
+</svg>

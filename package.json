@@ -1,0 +1,15 @@
+{
+  "name": "adesk",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/cloud"
+  ],
+  "scripts": {
+    "shared:typecheck": "npm --workspace=@adesk/shared run typecheck",
+    "cloud:typecheck": "npm --workspace=@adesk/cloud run typecheck",
+    "cloud:deploy": "npm --workspace=@adesk/cloud run deploy",
+    "edge:test": "python -m pytest apps/edge-api/tests apps/node-agent/tests -q"
+  }
+}

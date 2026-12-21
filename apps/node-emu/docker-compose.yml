@@ -1,0 +1,14 @@
+services:
+  adesk-node-emu:
+    build:
+      context: ../..
+      dockerfile: apps/node-emu/Dockerfile
+    container_name: adesk-node-emu
+    env_file:
+      - .env
+    volumes:
+      - adesk-node-emu-data:/data
+    restart: unless-stopped
+
+volumes:
+  adesk-node-emu-data:

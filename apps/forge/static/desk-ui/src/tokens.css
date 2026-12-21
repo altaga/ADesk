@@ -1,0 +1,93 @@
+/* Three-tier OKLCH Design Tokens for ADesk (Primitives -> Semantic Aliases -> Component)
+ * Brand anchors: Midnight Navy (#020D33 -> oklch(17.5% 0.088 265)) + Signal Orange (#FF6000 -> oklch(68.6% 0.211 40.5))
+ */
+
+:root {
+  color-scheme: light dark;
+
+  /* Tier 1: Primitives (referenced only by Tier 2 semantic aliases) */
+  --p-neutral-0: oklch(99.5% 0.002 265);
+  --p-neutral-50: oklch(97.6% 0.005 265);
+  --p-neutral-100: oklch(94.8% 0.009 265);
+  --p-neutral-200: oklch(88.5% 0.014 265);
+  --p-neutral-300: oklch(78% 0.018 265);
+  --p-neutral-600: oklch(44% 0.032 265);
+  --p-navy-700: oklch(30% 0.052 265);
+  --p-navy-800: oklch(22.5% 0.068 265);
+  --p-navy-900: oklch(17.5% 0.088 265);
+  --p-navy-950: oklch(13.5% 0.072 265);
+
+  --p-flame-50: oklch(96.5% 0.028 42);
+  --p-flame-400: oklch(75% 0.19 42);
+  --p-flame-500: oklch(68.6% 0.211 40.5);
+  --p-flame-600: oklch(60% 0.205 39.5);
+  --p-flame-700: oklch(49% 0.175 38);
+
+  --p-emerald-100: oklch(93% 0.045 155);
+  --p-emerald-700: oklch(42% 0.13 155);
+
+  --p-amber-100: oklch(94% 0.055 78);
+  --p-amber-700: oklch(46% 0.14 68);
+
+  --p-crimson-100: oklch(93% 0.048 22);
+  --p-crimson-700: oklch(45% 0.17 22);
+
+  /* Tier 2: Semantic Aliases (Light default) */
+  --surface-canvas: var(--p-neutral-50);
+  --surface-elevated: var(--p-neutral-0);
+  --surface-subtle: var(--p-neutral-100);
+  --text-primary: var(--p-navy-900);
+  --text-secondary: var(--p-neutral-600);
+  --border-hairline: var(--p-neutral-200);
+  --border-strong: var(--p-neutral-300);
+
+  --accent-primary: var(--p-flame-500);
+  --accent-primary-hover: var(--p-flame-600);
+  --accent-text: var(--p-flame-700);
+  --accent-soft: var(--p-flame-50);
+  --accent-on: var(--p-navy-900);
+
+  --status-ok-bg: var(--p-emerald-100);
+  --status-ok-fg: var(--p-emerald-700);
+  --status-warn-bg: var(--p-amber-100);
+  --status-warn-fg: var(--p-amber-700);
+  --status-danger-bg: var(--p-crimson-100);
+  --status-danger-fg: var(--p-crimson-700);
+
+  /* Tier 3: Component & Geometry Tokens */
+  --radius-card: 8px;
+  --radius-control: 6px;
+  --radius-pill: 999px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", "Fira Code", monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface-canvas: var(--p-navy-950);
+    --surface-elevated: var(--p-navy-900);
+    --surface-subtle: var(--p-navy-800);
+    --text-primary: var(--p-neutral-0);
+    --text-secondary: var(--p-neutral-300);
+    --border-hairline: var(--p-navy-800);
+    --border-strong: var(--p-navy-700);
+
+    --accent-primary: var(--p-flame-500);
+    --accent-primary-hover: var(--p-flame-400);
+    --accent-text: var(--p-flame-400);
+    --accent-soft: color-mix(in oklch, var(--p-flame-500) 18%, transparent);
+    --accent-on: var(--p-navy-900);
+
+    --status-ok-bg: color-mix(in oklch, var(--p-emerald-700) 24%, transparent);
+    --status-ok-fg: oklch(78% 0.12 155);
+    --status-warn-bg: color-mix(in oklch, var(--p-amber-700) 24%, transparent);
+    --status-warn-fg: oklch(82% 0.12 75);
+    --status-danger-bg: color-mix(in oklch, var(--p-crimson-700) 24%, transparent);
+    --status-danger-fg: oklch(80% 0.14 22);
+  }
+}

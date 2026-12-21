@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 360" role="img" aria-labelledby="adesk-edgeops-title">
+  <title id="adesk-edgeops-title">ADesk EdgeOps</title>
+  <rect width="360" height="360" fill="#020D33"/>
+  <g fill="#FFFFFF">
+    <rect x="145" y="72" width="18" height="36"/>
+    <rect x="197" y="72" width="18" height="36"/>
+    <rect x="145" y="252" width="18" height="36"/>
+    <rect x="197" y="252" width="18" height="36"/>
+    <rect x="72" y="145" width="36" height="18"/>
+    <rect x="72" y="197" width="36" height="18"/>
+    <rect x="252" y="145" width="36" height="18"/>
+    <rect x="252" y="197" width="36" height="18"/>
+  </g>
+  <rect x="117" y="117" width="126" height="126" fill="none" stroke="#FFFFFF" stroke-width="18"/>
+  <path d="M170 149A54 54 0 0 1 211 190" fill="none" stroke="#FFFFFF" stroke-width="15"/>
+  <circle cx="158" cy="202" r="18" fill="#FF6000"/>
+</svg>

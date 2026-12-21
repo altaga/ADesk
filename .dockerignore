@@ -1,0 +1,20 @@
+# Build context for the images in apps/node-emu (context: repository root).
+# Send only the folders they copy, and never a secret, a key or build output.
+*
+!apps/edge-api
+!apps/node-agent
+!apps/node-emu
+!firmware/m5core
+**/secrets.h
+**/secrets.env
+**/.env
+**/.env.*
+**/*.env
+**/.dev.vars
+**/*.pem
+**/*.key
+**/.venv*
+**/__pycache__
+**/.pytest_cache
+**/.pio
+**/node_modules

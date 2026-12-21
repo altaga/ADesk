@@ -1,0 +1,9 @@
+service: edge-telemetry-worker
+version: "1.4.2"
+runtime: python3.12
+healthcheck:
+  command: "python app.py"
+  interval_seconds: 30
+alerts:
+  memory_threshold_percent: 85
+  disk_threshold_percent: 90

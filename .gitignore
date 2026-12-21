@@ -1,0 +1,40 @@
+# Reglas privadas locales (nunca subir al repositorio)
+PrivateRules/
+
+# Variables de entorno y secretos
+.env
+.env.*
+*.env
+!.env.example
+secrets.env
+.dev.vars
+
+# Dependencias y artefactos de compilación
+node_modules/
+dist/
+build/
+.venv/
+.venv-edge/
+__pycache__/
+.pytest_cache/
+.pio/
+firmware/**/include/secrets.h
+
+# Atlassian Forge y Cloudflare Wrangler
+.forge/
+.wrangler/
+
+# Archivos de sistema
+.DS_Store
+Thumbs.db
+
+# TypeScript build cache
+*.tsbuildinfo
+
+# Local-only notes, drafts and raw media
+PrivateMedia/
+docs/AUDITORIA-2026-12-19.md
+docs/devpost-story.md
+docs/HANDOFF.md
+docs/EDGEOPS-ACTIVATE.md
+docs/PROJECT-CONTEXT.md
