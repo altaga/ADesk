@@ -392,10 +392,12 @@ export function App() {
           : nodeList.find((n) => n.connected)?.node_id ?? nodeList[0]?.node_id ?? "";
       setSelectedNodeId(preferredNode);
 
+      // On a work item, open only its own conversation, never the latest one of another work item.
+      const ownChats = ctx.issue ? chatList.filter((c) => c.issue_key === ctx.issue?.key) : chatList;
       const preferredChat =
-        activeChatId && chatList.some((c) => c.chat_id === activeChatId)
+        activeChatId && ownChats.some((c) => c.chat_id === activeChatId)
           ? activeChatId
-          : chatList[0]?.chat_id ?? "";
+          : ownChats[0]?.chat_id ?? "";
       setActiveChatId(preferredChat);
       // The desk is usable from here; its panels fill as the node answers.
       setLoading(false);
@@ -560,7 +562,9 @@ export function App() {
         setMessages((prev) => [...prev, data.assistant_message!]);
       }
       if (data.queued_approvals && data.queued_approvals.length > 0) {
-        setApprovals((prev) => [...data.queued_approvals, ...prev]);
+        // The backend returns an approval that already waits instead of queuing it twice.
+        const queuedIds = new Set(data.queued_approvals.map((a) => a.approval_id));
+        setApprovals((prev) => [...data.queued_approvals, ...prev.filter((a) => !queuedIds.has(a.approval_id))]);
       }
     },
     [activeChatId],

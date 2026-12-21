@@ -165,7 +165,7 @@ test("a model that restarts the kiosk through systemctl queues the node's recove
     url.endsWith("/api/v1/ai/complete")
       ? json({ ok: true, data: { content: "```run\nsystemctl start kiosk\n```", route_tier: "cloud_heavy", model: "m", latency_ms: 1 } })
       : relay(url, init);
-  const proposed = ["systemctl start kiosk", "systemctl stop kiosk", "systemctl start kiosk; reboot"];
+  const proposed = ["systemctl start kiosk", "Recover Kiosk", "systemctl stop kiosk", "systemctl start kiosk; reboot", "recover_kiosk && reboot"];
   nodeReply = (path) =>
     path === "/api/tools/parse-and-run"
       ? json({ ok: true, data: { tool_steps: [], proposed_approvals: proposed.map((command) => ({ action_type: "shell", command, summary: "s" })) } })
@@ -174,7 +174,7 @@ test("a model that restarts the kiosk through systemctl queues the node's recove
   await invoke("runGuidedDiagnosis", { node_id: "node_1", selected_issue_key: "OPS-1" });
   const { approvals } = (await invoke("listApprovals", { selected_issue_key: "OPS-1" })).data;
   // Only the exact restart is translated; anything else still asks as the shell command it is.
-  assert.deepEqual(approvals.map((a: any) => a.action_type).sort(), ["recover_kiosk", "shell", "shell"]);
+  assert.deepEqual(approvals.map((a: any) => a.action_type).sort(), ["recover_kiosk", "shell", "shell", "shell"]);
   assert.ok(!sent.some((call) => call.path === "/api/agent/execute-decision"));
 });
 

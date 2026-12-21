@@ -850,11 +850,11 @@ async function executeChatPipeline(params: {
   };
 }
 
-/** Models like to restart the kiosk through an init system, which edge nodes do not use for it. */
+/** Models ask for the kiosk restart through an init system, or by the name of the action. Neither is a command on the node. */
 function isKioskServiceCommand(command: unknown): boolean {
   return (
     typeof command === "string" &&
-    /^(sudo\s+)?(systemctl\s+(re)?start\s+kiosk(\.service)?|service\s+kiosk\s+(re)?start)$/i.test(command.trim())
+    /^(sudo\s+)?(systemctl\s+(re)?start\s+kiosk(\.service)?|service\s+kiosk\s+(re)?start|recover[\s_-]kiosk)$/i.test(command.trim())
   );
 }
 
@@ -925,7 +925,7 @@ Reply in compact Markdown ONLY with:
 ## Root cause
 ## Proposed remediation
 ## Authorization gate
-Rules: real numbers only, no filler, no fake confidence. If a firmware change is requested, explicitly state that approving once runs the full atomic chain (patch → PlatformIO build with auto-rollback → wireless OTA flash). If kiosk/service is stopped, propose Recover Kiosk as the single gated action.`;
+Rules: real numbers only, no filler, no fake confidence. If a firmware change is requested, explicitly state that approving once runs the full atomic chain (patch → PlatformIO build with auto-rollback → wireless OTA flash). If kiosk/service is stopped, propose Recover Kiosk as the single gated action, requested with exactly one \`\`\`run fence that contains only: systemctl start kiosk`;
   return executeChatPipeline({
     siteId,
     actor,

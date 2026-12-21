@@ -367,7 +367,7 @@ You need a Jira Cloud site where you can install apps, and the installation link
 | Step | Do this | You should see |
 |---|---|---|
 | 1 | Install ADesk, then create a work item such as *Edge kiosk at the front desk stopped answering* | A triage comment from ADesk with the node's live readings |
-| 2 | On the work item, select the apps icon next to the title, then **ADesk Edge Desk**. Allow access if Jira asks | The board is `ONLINE` and named as a shared evaluation node |
+| 2 | On the work item, select the apps icon next to the title, then **ADesk Edge Desk**. Allow access if Jira asks. The first load can take about 20 seconds | The board is `ONLINE` and named as a shared evaluation node |
 | 3 | Select **Inject Fault** | A real process stops on the node, and Kiosk changes to `STOPPED` |
 | 4 | Select **Diagnose** | A brief written from the live state of the node |
 | 5 | Under **Pending HITL Approvals**, select **Approve & Run** on *Restart the kiosk service* | Kiosk returns to `RUNNING`, Jira gets an audit comment, and the work item moves to Done |
@@ -395,6 +395,13 @@ These captures come from a new Jira site that installed ADesk with the same link
   <tr>
     <td align="center" valign="top"><img src="./docs/images/judge-3-fault.png" alt="ADesk Edge Desk with the board ONLINE, the kiosk STOPPED and one approval pending" width="400"><br><sub><strong>Step 3.</strong> The kiosk process is stopped and an approval waits</sub></td>
     <td align="center" valign="top"><img src="./docs/images/judge-4-diagnosis.png" alt="ADesk diagnosis with live CPU, memory, disk, uptime and kiosk state from the shared node" width="400"><br><sub><strong>Step 4.</strong> The brief quotes the live state of the node</sub></td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td align="center" valign="top"><img src="./docs/images/judge-triage-comment.png" alt="ADesk comment on the new Jira work item with node evidence, finding and next step" width="400"><br><sub>ADesk comments its evidence on every new work item</sub></td>
+    <td align="center" valign="top"><img src="./docs/images/judge-approval.png" alt="HITL tab with one pending approval, Restart the kiosk service, and its Approve and Reject buttons" width="400"><br><sub>The same approval in the <strong>HITL</strong> tab, where you can add a rationale</sub></td>
   </tr>
 </table>
 

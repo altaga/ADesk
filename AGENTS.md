@@ -203,7 +203,7 @@ D1 tables in use: `nodes`, `pairing_codes`, `used_nonces`, `jira_installations`.
 
 The relay caps message content at 32,000 characters on `cloud_heavy` and 3,000 on `cloud_fast`, and the system prompt at 12,000 and 6,000. Replies are limited to 6,144 and 1,024 tokens; a caller can ask for fewer with `max_tokens`. The desk asks for 900, because Forge stops a resolver at 25 seconds.
 
-A `run` proposal that only starts or restarts the kiosk through `systemctl` or `service` is queued as `recover_kiosk`, and a proposal that already waits on the same work item is not queued twice (`resolver.ts`).
+A `run` proposal that only starts or restarts the kiosk through `systemctl` or `service`, or only names the action (`Recover Kiosk`), is queued as `recover_kiosk`, and a proposal that already waits on the same work item is not queued twice (`resolver.ts`).
 
 ---
 
@@ -240,7 +240,7 @@ A `run` proposal that only starts or restarts the kiosk through `systemctl` or `
 | Rovo `ADesk Triage` live telemetry & diagnostics | verified 2026-12-20 | Live Rovo session (`list-nodes`, telemetry, `uname -a`) |
 | A2A tasks bound to their site; explicit approve or reject | deployed 2026-12-20 | Live relay (`AgentTaskDO.ts`, `jsonrpc.ts`), EdgeOps session verified on `ADESK-18` |
 | Shared node routing, guest analysis and A2A approval flow | verified 2026-12-21, in tests | 25 tests pass in `apps/cloud/test` |
-| Install from the shared link on a new Jira site, triage comment, diagnosis, approval and recovery | verified 2026-12-21 | Private test site: work item KAN-4 closed after one approval. EdgeOps and Rovo chat were not available on that site |
+| Install from the shared link on a new Jira site, triage comment, diagnosis, approval and recovery | verified 2026-12-21 | Private test site: work items KAN-4 and KAN-5 closed after one approval each. EdgeOps and Rovo chat were not available on that site |
 | Forge approvals, storage paging and error mapping | verified 2026-12-21, in tests | 11 tests pass in `apps/forge/test` |
 | Signed, single-use approvals checked on the edge | planned | Roadmap |
 | Per-installation bridge secrets | planned | Roadmap |
