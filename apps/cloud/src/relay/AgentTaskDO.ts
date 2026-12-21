@@ -11,6 +11,7 @@
  */
 
 import { describeExecutionError, formatExecutionResult } from "../a2a/result";
+import { markdownToAdf } from "../a2a/adf";
 import type { Env } from "../env";
 import type { StoredAgentTask, TaskState, WireMessage } from "../a2a/types";
 import { toWireTask } from "../a2a/types";
@@ -301,7 +302,7 @@ export class AgentTaskDO implements DurableObject {
       contextId: assignment.contextId,
       status: {
         state: "working",
-        messageText: `ADesk EdgeOps is analyzing code & telemetry on the Jetson${issueKey ? ` for ${issueKey}` : ""}…`,
+        messageText: `ADesk EdgeOps is analyzing the edge node${issueKey ? ` for ${issueKey}` : ""}…`,
         timestamp: now,
       },
       history,
@@ -470,7 +471,8 @@ export class AgentTaskDO implements DurableObject {
                 : null;
             const actionOk =
               inner.ok !== false &&
-              (proposed.action !== "firmware_ota" || innerResult?.flashed !== false);
+              (proposed.action !== "firmware_ota" || innerResult?.flashed !== false) &&
+              (proposed.action !== "recover_kiosk" || innerResult?.state === "running");
             return {
               ok: actionOk,
               message: formatExecutionResult(proposed.action, inner, actionOk, nodeId, stored.task.id),
@@ -493,7 +495,7 @@ export class AgentTaskDO implements DurableObject {
       if (res.ok) {
         return {
           ok: true,
-          message: "Demo kiosk recover command accepted. Service should resume shortly.",
+          message: "The node accepted the kiosk recovery. The service resumes shortly.",
         };
       }
       if (res.status === 404) {
@@ -617,16 +619,7 @@ export class AgentTaskDO implements DurableObject {
         Authorization: `Bearer ${userToken}`,
       },
       body: JSON.stringify({
-        body: {
-          type: "doc",
-          version: 1,
-          content: [
-            {
-              type: "paragraph",
-              content: [{ type: "text", text: `[ADesk EdgeOps]\n${text}` }],
-            },
-          ],
-        },
+        body: markdownToAdf(`**ADesk EdgeOps**\n\n${text}`),
       }),
     });
   }

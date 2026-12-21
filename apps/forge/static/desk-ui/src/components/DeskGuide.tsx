@@ -17,7 +17,7 @@ const TOUR_STEPS: GuideStep[] = [
   {
     title: "2. Hybrid AI Ladder",
     view: "chat",
-    body: "Short turns stay free on local Ollama; complex incident diagnosis routes to Cloudflare Workers AI with live Jetson telemetry.",
+    body: "If the board has a local Ollama model, short turns run on it. Diagnosis runs on Cloudflare Workers AI with live board telemetry.",
   },
   {
     title: "3. Machine Shell & Telemetry",
@@ -94,7 +94,7 @@ export function DeskGuide({ onNavigate }: DeskGuideProps) {
     }
     onNavigate("chat");
     setReply(
-      "Corporate flow: Jira Ticket → Confluence + Live Telemetry → AI Diagnosis → HITL Approval → Jira Audit Comment.",
+      "The flow: Jira Ticket → Confluence + Live Telemetry → AI Diagnosis → HITL Approval → Jira Audit Comment.",
     );
   };
 

@@ -62,7 +62,10 @@ function randomHex(bytes = 6): string {
   return crypto.randomBytes(bytes).toString("hex");
 }
 
-async function listByPrefix<T>(prefix: string, maxItems = 100): Promise<Array<{ key: string; value: T }>> {
+/** Safety stop for one listing; keys come back in ascending order. */
+const MAX_SCAN = 2000;
+
+async function listByPrefix<T>(prefix: string, maxItems = MAX_SCAN): Promise<Array<{ key: string; value: T }>> {
   const items: Array<{ key: string; value: T }> = [];
   let cursor: string | undefined;
 
@@ -87,7 +90,7 @@ async function listByPrefix<T>(prefix: string, maxItems = 100): Promise<Array<{ 
 // ---------------- Chats & Messages ----------------
 
 export async function listChatsStore(siteId: string): Promise<StoredChat[]> {
-  const rows = await listByPrefix<StoredChat>(`chat:${siteId}:`, 100);
+  const rows = await listByPrefix<StoredChat>(`chat:${siteId}:`);
   return rows
     .map((r) => r.value)
     .sort((a, b) => b.updated_at.localeCompare(a.updated_at));
@@ -121,19 +124,20 @@ export async function deleteChatStore(siteId: string, chatId: string): Promise<b
   if (!existing) {
     return false;
   }
-  const msgRows = await listByPrefix<StoredChatMessage>(`msg:${siteId}:${chatId}:`, 200);
-  await Promise.all([
-    kvs.delete(`chat:${siteId}:${chatId}`),
-    ...msgRows.map((m) => kvs.delete(m.key)),
-  ]);
+  const msgRows = await listByPrefix<StoredChatMessage>(`msg:${siteId}:${chatId}:`);
+  for (let i = 0; i < msgRows.length; i += 25) {
+    await Promise.all(msgRows.slice(i, i + 25).map((m) => kvs.delete(m.key)));
+  }
+  await kvs.delete(`chat:${siteId}:${chatId}`);
   return true;
 }
 
 export async function listMessagesStore(siteId: string, chatId: string): Promise<StoredChatMessage[]> {
-  const rows = await listByPrefix<StoredChatMessage>(`msg:${siteId}:${chatId}:`, 100);
+  const rows = await listByPrefix<StoredChatMessage>(`msg:${siteId}:${chatId}:`);
   return rows
     .map((r) => r.value)
-    .sort((a, b) => a.created_at.localeCompare(b.created_at));
+    .sort((a, b) => a.created_at.localeCompare(b.created_at))
+    .slice(-100);
 }
 
 export async function appendMessageStore(params: {
@@ -179,11 +183,12 @@ export async function appendMessageStore(params: {
 // ---------------- HITL Approvals ----------------
 
 export async function listApprovalsStore(siteId: string, issueKey?: string | null): Promise<StoredApproval[]> {
-  const rows = await listByPrefix<StoredApproval>(`apr:${siteId}:`, 100);
+  const rows = await listByPrefix<StoredApproval>(`apr:${siteId}:`);
   return rows
     .map((r) => r.value)
     .filter((a) => !issueKey || a.issue_key === issueKey)
-    .sort((a, b) => b.created_at.localeCompare(a.created_at));
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))
+    .slice(0, 100);
 }
 
 export async function getApprovalStore(siteId: string, approvalId: string): Promise<StoredApproval | undefined> {
@@ -261,7 +266,7 @@ export async function listAuditStore(
   limit = 50,
 ): Promise<StoredAuditEvent[]> {
   const safeLimit = Math.min(Math.max(1, Math.trunc(limit)), 100);
-  const rows = await listByPrefix<StoredAuditEvent>(`aud:${siteId}:`, 100);
+  const rows = await listByPrefix<StoredAuditEvent>(`aud:${siteId}:`);
   return rows
     .map((r) => r.value)
     .filter((e) => !issueKey || e.issue_key === issueKey)

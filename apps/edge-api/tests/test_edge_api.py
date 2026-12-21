@@ -558,3 +558,47 @@ def test_watchdog_ignores_faults_while_the_device_boots(edge_env: Path, monkeypa
     monkeypatch.setattr(watchdog, "fetch_m5core_health", lambda *a, **k: {"reachable": True, "health": health})
     result = watchdog.run_watchdog_tick(edge_env, force_report=True)
     assert result["status"] == "booting_ignored" and result["reported"] == []
+
+
+def test_kiosk_starts_with_the_service_and_recovers_once(edge_env: Path) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    from app.kiosk import observe_kiosk, recover_kiosk, stop_kiosk
+
+    try:
+        with TestClient(app):
+            first = observe_kiosk(edge_env)
+            assert first["state"] == "running"
+            assert stop_kiosk(edge_env)["state"] == "stopped"
+            with ThreadPoolExecutor(4) as pool:
+                results = list(pool.map(lambda _: recover_kiosk(edge_env), range(4)))
+            assert {r["state"] for r in results} == {"running"}
+            assert len({r["pid"] for r in results}) == 1
+    finally:
+        stop_kiosk(edge_env)
+
+
+def test_kiosk_never_trusts_or_kills_a_reused_pid(edge_env: Path) -> None:
+    from app.kiosk import observe_kiosk, stop_kiosk
+
+    state_dir = edge_env / ".adesk"
+    state_dir.mkdir(exist_ok=True)
+    (state_dir / "kiosk.pid").write_text(str(os.getpid()), encoding="utf-8")
+    (state_dir / "kiosk.heartbeat").write_text("now", encoding="utf-8")
+    assert observe_kiosk(edge_env)["state"] == "stopped"
+    assert stop_kiosk(edge_env)["state"] == "stopped"
+
+
+def test_recovery_that_does_not_start_is_not_reported_as_ok(
+    edge_env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app import agent
+
+    monkeypatch.setattr(agent, "recover_kiosk", lambda _root: {"state": "stopped"})
+    resp = TestClient(app).post(
+        "/api/agent/execute-decision",
+        headers={"Authorization": "Bearer test_local_operator_token_123456"},
+        json={"action_type": "recover_kiosk", "approved": True, "approval_id": "apr_1"},
+    )
+    assert resp.status_code == 200
+    assert resp.json()["data"]["ok"] is False

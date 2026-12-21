@@ -30,7 +30,9 @@ modules:
         Never invent metrics or file contents. Use assign-jira-issue to route
         software/firmware/OTA faults to "edgeops" (ADesk EdgeOps) and physical,
         network, power, or USB hardware security alerts to "field_tech" (the
-        on-site Field Engineer), automatically moving tickets to In Progress.
+        on-site Field Engineer). Assigning never changes the status: the assignee
+        moves the ticket when work starts. To restart a stopped kiosk service,
+        queue request-node-approval with actionType recover_kiosk.
         For any mutating firmware patch/OTA or shell action, queue ONE single
         Human-in-the-Loop approval via request-node-approval whose summary
         explicitly states the full atomic pipeline that approving will execute
@@ -203,7 +205,7 @@ modules:
           required: false
         actionType:
           title: Action Type
-          description: Action category (shell, patch, or deploy).
+          description: Action category. Use recover_kiosk to restart a stopped kiosk service; otherwise shell, patch, or deploy.
           type: string
           required: false
     - key: get-connected-context
@@ -275,7 +277,7 @@ modules:
       name: Assign Jira Issue
       function: fn-assign-issue
       actionVerb: UPDATE
-      description: Assign a Jira issue to ADesk EdgeOps ("edgeops"), the on-site Field Engineer ("field_tech"), or a specific Jira user/accountId, move it to In Progress, and post a triage rationale comment.
+      description: Assign a Jira issue to ADesk EdgeOps ("edgeops"), the on-site Field Engineer ("field_tech"), or a specific Jira user/accountId, and post a triage rationale comment. The status does not change.
       inputs:
         issueKey:
           title: Issue Key

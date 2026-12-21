@@ -177,7 +177,8 @@ export class NodeRelay implements DurableObject {
       return jsonError("INVALID_JSON", "Invalid relay proxy payload.", requestId, 400);
     }
 
-    const frameId = payload.id?.trim() || requestId;
+    // Always unique: two callers that send the same request ID must never share a reply.
+    const frameId = crypto.randomUUID();
     const outbound: ProxyFrameRequest = {
       id: frameId,
       method: payload.method,

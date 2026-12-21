@@ -77,7 +77,7 @@ export async function onIssueCreatedTrigger(event: IssueCreatedEvent, context: T
     labels.includes("adesk") ||
     labels.includes("firmware") ||
     labels.includes("ota") ||
-    /\b(edge|adesk|jetson|node|board|firmware|m5core|ota|esp32|pasele|caja|pantalla|código|codigo)\b/i.test(
+    /\b(edge|adesk|jetson|node|board|kiosk|quiosco|firmware|m5core|ota|esp32|pasele|caja|pantalla|código|codigo)\b/i.test(
       `${summary} ${description}`,
     );
 
@@ -113,7 +113,6 @@ export async function onIssueCreatedTrigger(event: IssueCreatedEvent, context: T
 
     // Ask the Jetson to inspect live firmware code + telemetry and make a decision.
     const analyzeResp = await callRelayApi<{
-      data?: {
         category?: string;
         analysis?: string;
         inspected_files?: string[];
@@ -140,7 +139,6 @@ export async function onIssueCreatedTrigger(event: IssueCreatedEvent, context: T
           effective_target_host?: string;
           network?: { resolved_ip?: string | null };
         };
-      };
     }>({
       method: "POST",
       path: `/api/v1/nodes/${encodeURIComponent(onlineNode.node_id)}/proxy`,
@@ -160,7 +158,7 @@ export async function onIssueCreatedTrigger(event: IssueCreatedEvent, context: T
     });
 
     const fmtPct = (v: unknown): string => (typeof v === "number" ? `${v}%` : "n/a");
-    const data = analyzeResp.data?.data;
+    const data = analyzeResp.data;
     if (analyzeResp.ok && data) {
       const tel = data.telemetry;
       if (tel?.hostname) {
@@ -174,7 +172,7 @@ export async function onIssueCreatedTrigger(event: IssueCreatedEvent, context: T
       }
 
       const parts: string[] = [
-        `Jetson autonomous analysis (${data.category ?? "diagnostics"} · decision: ${data.decision ?? "no_action"}):`,
+        `Edge analysis (${data.category ?? "diagnostics"} · decision: ${data.decision ?? "no_action"}):`,
         data.analysis || "Analysis completed.",
       ];
       if ((data.inspected_files ?? []).length > 0) {
@@ -202,7 +200,7 @@ export async function onIssueCreatedTrigger(event: IssueCreatedEvent, context: T
             action_type: actionType,
             rel_path: prop.rel_path ?? null,
             instruction: prop.instruction ?? null,
-            target_host: targetHost,
+            target_host: actionType === "recover_kiosk" ? null : targetHost,
           }),
           summary: explicitSummary,
           requestedBy: actor,

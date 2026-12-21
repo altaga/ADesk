@@ -19,6 +19,7 @@ Humans: this README. AI agents: read [AGENTS.md](./AGENTS.md).
 - **EVERY ATLASSIAN MODULE:** [apps/forge/manifest.yml](./apps/forge/manifest.yml)
 - **ARCHITECTURE:** [How it works](#4-how-it-works)
 - **CODE MAP:** [Repository map](#17-code-map)
+- **JUDGES, TRY IT:** [Ten-minute walkthrough on your own Jira site, no hardware needed](#try-it-on-your-own-site)
 - **JUDGES, JUMP TO YOUR AWARD:** [Rovo agent and MCP mapping](#16-for-codegeist-judges)
 - **VERIFY EVERY CLAIM:** [Evidence table](#15-evidence-you-can-check)
 - **FOR AI AGENTS:** [AGENTS.md](./AGENTS.md)
@@ -308,7 +309,7 @@ Every capability below reflects what is running live or built and verified in th
 
 - **Cryptographic single-use approvals on the edge:** signed approval tokens bound to the exact action, payload hash, target node and approver, verified on-device before execution.
 - **Per-installation relay credentials:** dedicated relay signing keys per Atlassian installation for full multi-tenant isolation.
-- **Expanded automated test suite & CI:** build on the existing 25 automated tests (`edge-api`, `node-agent`, `sharedNodes.test.ts`) with end-to-end CI checks across relay routes, A2A flows, Forge resolvers and Custom UI.
+- **Custom UI tests:** component and browser tests for the operator desk, next to the existing tests for the relay, A2A, the Forge backend and the edge services.
 - **Atlassian Marketplace distribution:** package ADesk as a public Marketplace listing for instant self-serve installs.
 
 ## 14. What leaves Atlassian
@@ -323,23 +324,24 @@ ADesk keeps decisions in Atlassian, but it is not a closed box. This is every pl
 | Requests to a node and its replies, including local-model chat turns | Through the relay to the Jetson | Yes |
 | Cloud-tier prompts with Jira, Confluence or telemetry context, and firmware excerpts | Workers AI, through the relay | Yes |
 
-The relay passes node traffic through without storing it, and only cloud-tier turns and firmware analysis reach Workers AI. Device health, firmware sources and the USB baseline live on the Jetson; incidents send their fields to Jira.
+The relay passes node traffic through without storing it, and only cloud-tier turns and code or incident analysis reach Workers AI. For a node without cloud AI credentials, such as the shared evaluation node, the relay itself reads the telemetry, service state and up to three workspace files that the analysis needs, through the same read-only routes. Device health, firmware sources and the USB baseline live on the Jetson; incidents send their fields to Jira.
 
 ## 15. Evidence you can check
 
-Everything below was verified on **20 December 2026**. Live deployment URLs and installation links are provided privately to judges through the submission form.
+The live endpoints and Jira records below were verified on **19 and 20 December 2026**, and the test suites on **21 December 2026**. Live deployment URLs and installation links are provided privately to judges through the submission form.
 
 | Check | Result |
 |---|---|
 | Relay `/health` *(private form link)* | `200`, service `adesk-relay`, status `healthy` |
 | EdgeOps `/.well-known/agent.json` *(private form link)* | `200`, agent `ADesk EdgeOps`, skill `edge-diagnose` |
-| Edge API tests in [`apps/edge-api/tests`](./apps/edge-api/tests) | 17 passed |
-| Node agent tests in [`apps/node-agent/tests`](./apps/node-agent/tests) | 2 passed |
-| Shared node tests in [`apps/cloud/test/sharedNodes.test.ts`](./apps/cloud/test/sharedNodes.test.ts) | 6 passed |
+| Edge API tests in [`apps/edge-api/tests`](./apps/edge-api/tests) | 20 passed |
+| Node agent tests in [`apps/node-agent/tests`](./apps/node-agent/tests) | 3 passed |
+| Relay and A2A tests in [`apps/cloud/test`](./apps/cloud/test), against the real Worker in a local `workerd` | 25 passed |
+| Forge backend tests in [`apps/forge/test`](./apps/forge/test) | 9 passed |
 | `tsc --noEmit` in `shared`, `cloud`, `forge` and `desk-ui` | No errors |
 | Jira records on our development site | ADESK-17 opened and closed by ADesk, ADESK-15 opened by ADesk, both on 19 December 2026 |
 
-The edge tests cover authentication, path safety, the approval gate, fenced tools, the cloud-only code generator, the patch guards, the OTA guards, forensics, last-healthy restores and the watchdog's boot grace. The agent tests cover the loopback-only and path-allowlist rules.
+The edge tests cover authentication, path safety, the approval gate, fenced tools, the cloud-only code generator, the patch guards, the OTA guards, forensics, last-healthy restores and the watchdog's boot grace. The agent tests cover the loopback-only and path-allowlist rules. The relay tests walk the path of a site that never paired a node: it sees only the shared node, gets a diagnosis, approves once through A2A and sees the work item reach Done, while private nodes, firmware routes, replays and foreign tokens are refused.
 
 <p align="center">
   <img src="./docs/images/jira-adesk-all-work.png" alt="Live Jira ADesk Edge Ops work item list showing ADESK-15 Done, ADESK-17 Done, and ADESK-18 assigned to ADesk EdgeOps" width="820"><br>
@@ -357,6 +359,26 @@ On mobile, the same physical USB intrusion delivers push alerts straight from Ji
 </table>
 
 ## 16. For Codegeist judges
+
+### Try it on your own site
+
+You need a Jira Cloud site where you can install apps, and the installation link from the submission form. You do not need hardware: every site can use one **shared evaluation node**, a hardened Linux container that runs the same `edge-api` and `node-agent` as our Jetson.
+
+| Step | Do this | You should see |
+|---|---|---|
+| 1 | Install ADesk, then create a work item such as *Edge kiosk at the front desk stopped answering* | A triage comment from ADesk with the node's live readings |
+| 2 | Open **ADesk Edge Desk** on the work item and allow access when Jira asks | The board is `ONLINE` and named as a shared evaluation node |
+| 3 | Select **Inject Fault** | A real process stops on the node, and Kiosk changes to `STOPPED` |
+| 4 | Select **Diagnose** | A brief written from the live state of the node |
+| 5 | Assign the work item to **ADesk EdgeOps**, wait for its proposal, and reply `approve` | The service runs again, EdgeOps comments the result, and the work item moves to Done |
+| 6 | In **Shell & Files**, run `uname -a`, then `touch note.txt` | The first runs at once. The second waits in **HITL** until you approve it |
+| 7 | In Rovo chat, ask **ADesk Triage** *Which edge nodes are online, and how is each one doing?* | Live nodes and telemetry through Forge actions |
+
+The button **Recover** does step 5 without the agent. If the kiosk is already stopped at step 2, another judge left it that way: go on from step 4.
+
+The shared node has no device attached, so firmware patches and OTA are refused there and run only on nodes paired with your own site. To pair one in Docker, open **ADesk Fleet & Approvals**, select **Pair New Board** and run the command it shows.
+
+### Bonus awards
 
 Codegeist 2026 has bonus awards for specific Atlassian technology. ADesk is built around two of them:
 

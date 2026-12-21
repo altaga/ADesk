@@ -109,9 +109,11 @@ function formatTelemetryLines(tel: TelemetryPayload | null): string[] {
   }
   const lines = [
     `Host: ${tel.hostname} (${tel.os ?? "unknown"} · ${tel.arch ?? "unknown"})`,
-    `CPU: ${tel.cpu_percent ?? 0}% | Uptime: ${Math.floor((tel.uptime_seconds ?? 0) / 3600)}h`,
-    `Memory: ${tel.memory_used_mb ?? 0} / ${tel.memory_total_mb ?? 0} MB (${tel.memory_percent ?? 0}%)`,
-    `Disk: ${tel.disk_used_gb ?? 0} / ${tel.disk_total_gb ?? 0} GB (${tel.disk_percent ?? 0}%)`,
+    `CPU: ${tel.cpu_percent ?? "n/a"}% | Uptime: ${
+      typeof tel.uptime_seconds === "number" ? `${Math.floor(tel.uptime_seconds / 3600)}h` : "n/a"
+    }`,
+    `Memory: ${tel.memory_used_mb ?? "n/a"} / ${tel.memory_total_mb ?? "n/a"} MB (${tel.memory_percent ?? "n/a"}%)`,
+    `Disk: ${tel.disk_used_gb ?? "n/a"} / ${tel.disk_total_gb ?? "n/a"} GB (${tel.disk_percent ?? "n/a"}%)`,
   ];
   if (tel.gpu?.name) {
     lines.push(`GPU: ${tel.gpu.name} (${tel.gpu.vendor ?? "gpu"})`);
@@ -140,6 +142,19 @@ async function fetchLiveNodeTelemetry(siteId: string, actor: string, nodeId?: st
     return null;
   }
   return resp.data.data ?? resp.data;
+}
+
+/** The kiosk service line for the model, or null when the node did not report it. */
+async function fetchKioskLine(siteId: string, actor: string, nodeId?: string): Promise<string | null> {
+  if (!nodeId) return null;
+  const resp = await callRelayApi<{ state?: string; mode?: string }>({
+    method: "POST",
+    path: `/api/v1/nodes/${encodeURIComponent(nodeId)}/proxy`,
+    siteId,
+    actor,
+    body: { method: "GET", path: "/api/demo/kiosk/status" },
+  });
+  return resp.ok && resp.data?.state ? `Kiosk service: ${resp.data.state} (mode ${resp.data.mode ?? "unknown"})` : null;
 }
 
 const resolver = new Resolver();
@@ -239,9 +254,7 @@ resolver.define("recoverKiosk", async (req) => {
     return { ok: false, error: { code: "VALIDATION_ERROR", message: "node_id is required." } };
   }
 
-  const res = await callRelayApi<{
-    data?: { state?: string; mode?: string; recovered_from?: string };
-  }>({
+  const res = await callRelayApi<{ state?: string; mode?: string; recovered_from?: string }>({
     method: "POST",
     path: `/api/v1/nodes/${encodeURIComponent(payload.node_id)}/proxy`,
     siteId,
@@ -252,6 +265,14 @@ resolver.define("recoverKiosk", async (req) => {
       payload: {},
     },
   });
+
+  // The node answers 200 even when the process did not start, so its state decides.
+  if (res.ok && res.data?.state !== "running") {
+    return {
+      ok: false,
+      error: { code: "KIOSK_NOT_RUNNING", message: "The node could not start the kiosk service. The work item stays open." },
+    };
+  }
 
   if (res.ok) {
     const targetIssue = payload.selected_issue_key?.trim() || issueKey;
@@ -412,8 +433,7 @@ resolver.define("analyzeEdgeCode", async (req) => {
     issue?.summary || payload.prompt || "firmware ota",
   );
 
-  const res = await callRelayApi<{
-    data?: {
+  type EdgeAnalysis = {
       decision?: string;
       needs_approval?: boolean;
       proposed_action?: {
@@ -423,8 +443,8 @@ resolver.define("analyzeEdgeCode", async (req) => {
         target_host?: string;
         summary?: string;
       } | null;
-    };
-  }>({
+  };
+  const res = await callRelayApi<EdgeAnalysis>({
     method: "POST",
     path: `/api/v1/nodes/${encodeURIComponent(nodeId)}/proxy`,
     siteId,
@@ -445,7 +465,7 @@ resolver.define("analyzeEdgeCode", async (req) => {
   });
 
   // Optionally queue ONE atomic HITL approval covering patch -> build -> wireless OTA.
-  const analysis = res.data?.data;
+  const analysis = res.data;
   let queuedApproval: unknown = null;
   if (
     res.ok &&
@@ -457,7 +477,7 @@ resolver.define("analyzeEdgeCode", async (req) => {
     const actionType = String(prop.action_type);
     const explicitSummary =
       actionType === "firmware_ota"
-        ? `${prop.summary ?? "Update M5Core firmware"} — [Single approval: apply patch to ${prop.rel_path ?? "firmware"} → build PlatformIO (env=ota, auto-rollback on error) → flash via wireless OTA to ${prop.target_host ?? "caja-pasele.local"}]`
+        ? `${prop.summary ?? "Update M5Core firmware"} — [Single approval: apply patch to ${prop.rel_path ?? "firmware"} → build PlatformIO (env=ota, auto-rollback on error) → flash via wireless OTA to ${prop.target_host ?? "the configured device"}]`
         : prop.summary ?? `Execute ${actionType} on edge node`;
     queuedApproval = await createApprovalStore({
       siteId,
@@ -485,7 +505,7 @@ resolver.define("analyzeEdgeCode", async (req) => {
   }
 
   return res.ok
-    ? { ok: true, data: { analysis: res.data?.data ?? res.data, queued_approval: queuedApproval } }
+    ? { ok: true, data: { analysis, queued_approval: queuedApproval } }
     : res;
 });
 
@@ -574,13 +594,16 @@ async function executeChatPipeline(params: {
   explicitModel?: string;
   includeAtlassianContext: boolean;
   hasLocalOllama: boolean;
+  /** What the operator sees and history keeps, when the model gets a longer instruction. */
+  displayMessage?: string;
 }) {
+  const shownMessage = params.displayMessage ?? params.userMessage;
   let chatId = (params.chatId ?? "").trim();
   if (!chatId) {
     const createdChat = await createChatStore({
       siteId: params.siteId,
       actor: params.actor,
-      title: params.userMessage.slice(0, 52),
+      title: shownMessage.slice(0, 52),
       nodeId: params.nodeId ?? null,
       issueKey: params.issueKey,
     });
@@ -597,8 +620,8 @@ async function executeChatPipeline(params: {
     siteId: params.siteId,
     chatId,
     role: "user",
-    content: params.userMessage,
-    updateTitle: priorHistory.length === 0 ? params.userMessage.slice(0, 52) : undefined,
+    content: shownMessage,
+    updateTitle: priorHistory.length === 0 ? shownMessage.slice(0, 52) : undefined,
   });
 
   const contextLines: string[] = [];
@@ -619,8 +642,12 @@ async function executeChatPipeline(params: {
     }
   }
 
-  const liveTel = await fetchLiveNodeTelemetry(params.siteId, params.actor, params.nodeId);
+  const [liveTel, kioskLine] = await Promise.all([
+    fetchLiveNodeTelemetry(params.siteId, params.actor, params.nodeId),
+    fetchKioskLine(params.siteId, params.actor, params.nodeId),
+  ]);
   const telLines = formatTelemetryLines(liveTel);
+  if (kioskLine) telLines.push(kioskLine);
   if (telLines.length > 0) {
     contextLines.push("Live Edge Board Telemetry:\n" + telLines.join("\n"));
   }
@@ -722,6 +749,8 @@ async function executeChatPipeline(params: {
         tier: effectiveTier === "cloud_heavy" ? "cloud_heavy" : "cloud_fast",
         system: cloudSys,
         messages: [...priorHistory, { role: "user", content: params.userMessage }],
+        // Forge stops a resolver at 25 s; a longer reply would be lost.
+        max_tokens: 900,
       },
     });
 
@@ -869,6 +898,7 @@ Rules: real numbers only, no filler, no fake confidence. If a firmware change is
     chatId: payload.chat_id,
     nodeId: payload.node_id,
     userMessage: prompt,
+    displayMessage: `Diagnose ${targetIssueKey} with live board telemetry and Confluence runbooks.`,
     requestedTier: "cloud_heavy",
     includeAtlassianContext: true,
     hasLocalOllama: payload.has_local_ollama === true,
@@ -970,6 +1000,14 @@ resolver.define("createApproval", async (req) => {
   return { ok: true, data: { approval } };
 });
 
+/** A 200 from the node only says that it answered: the command or action itself must have worked. */
+export function executionSucceeded(data: unknown): boolean {
+  if (!data || typeof data !== "object") return false;
+  const { ok, exit_code: exitCode } = data as { ok?: unknown; exit_code?: unknown };
+  if (typeof exitCode === "number" && exitCode !== 0) return false;
+  return ok !== false;
+}
+
 resolver.define("decideApproval", async (req) => {
   const { siteId, actor } = extractCaller(req.context);
   const payload = (req.payload ?? {}) as {
@@ -1069,7 +1107,7 @@ resolver.define("decideApproval", async (req) => {
     },
   });
 
-  approval.status = execResp.ok ? "executed" : "failed";
+  approval.status = execResp.ok && executionSucceeded(execResp.data) ? "executed" : "failed";
   approval.execution_output = JSON.stringify(execResp.data ?? execResp.error ?? {}).slice(0, 12000);
   await updateApprovalStore(siteId, approval);
 

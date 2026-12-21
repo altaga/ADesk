@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test test/*.test.ts",
     "ui:build": "npm --prefix static/desk-ui run build",
     "lint": "forge lint"
   },

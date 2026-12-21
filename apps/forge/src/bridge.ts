@@ -16,6 +16,22 @@ export function getBridgeConfig(): BridgeConfig {
   return { relayUrl, bridgeSecret };
 }
 
+/** edge-api (FastAPI) reports errors as `{"detail": {code, message}}`, or as a list for invalid input. */
+export function edgeError(detail: unknown, status: number): { code: string; message: string } {
+  if (detail && typeof detail === "object" && !Array.isArray(detail)) {
+    const { code, message } = detail as { code?: unknown; message?: unknown };
+    if (typeof code === "string" && typeof message === "string") return { code, message };
+  }
+  if (Array.isArray(detail)) {
+    const first = detail[0] as { msg?: unknown } | undefined;
+    return { code: "VALIDATION_ERROR", message: typeof first?.msg === "string" ? first.msg : "The node rejected the input." };
+  }
+  return {
+    code: "NODE_ERROR",
+    message: typeof detail === "string" ? detail : `The node answered with HTTP ${status}.`,
+  };
+}
+
 export async function callRelayApi<T = unknown>(params: {
   method: "GET" | "POST" | "DELETE";
   path: string;
@@ -35,7 +51,9 @@ export async function callRelayApi<T = unknown>(params: {
     .update(canonical, "utf8")
     .digest("hex");
 
-  const response = await fetch(urlObj.toString(), {
+  let response: Awaited<ReturnType<typeof fetch>>;
+  try {
+    response = await fetch(urlObj.toString(), {
     method: params.method,
     headers: {
       accept: "application/json",
@@ -47,7 +65,14 @@ export async function callRelayApi<T = unknown>(params: {
       "x-adesk-actor": params.actor,
     },
     body: params.method === "GET" ? undefined : rawBody,
-  });
+    });
+  } catch {
+    return {
+      ok: false,
+      status: 0,
+      error: { code: "RELAY_UNREACHABLE", message: "The ADesk relay did not answer. Try again in a moment." },
+    };
+  }
 
   const text = await response.text();
   try {
@@ -55,12 +80,14 @@ export async function callRelayApi<T = unknown>(params: {
       ok?: boolean;
       data?: T;
       error?: { code: string; message: string };
+      detail?: unknown;
     };
+    const ok = Boolean(parsed.ok ?? response.ok) && response.ok;
     return {
-      ok: Boolean(parsed.ok ?? response.ok),
+      ok,
       status: response.status,
       data: parsed.data ?? (response.ok ? (parsed as unknown as T) : undefined),
-      error: parsed.error,
+      error: ok ? undefined : (parsed.error ?? edgeError(parsed.detail, response.status)),
     };
   } catch {
     return {

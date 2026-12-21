@@ -1,4 +1,4 @@
-"""Process-backed demo kiosk for real start/stop recovery demos.
+"""Process-backed kiosk service for start, stop and recovery drills.
 
 The kiosk is a tiny long-running Python child that heartbeats a file under
 ``.adesk/``. Fault kills the process; recover respawns it; status inspects the
@@ -12,10 +12,16 @@ import os
 import signal
 import subprocess
 import sys
+import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+
+import psutil
+
+# Two approvals at the same moment must not start two processes.
+_PROCESS_LOCK = threading.Lock()
 
 _WORKER_SCRIPT = r"""
 import json, time
@@ -67,17 +73,14 @@ def _now() -> str:
 
 
 def _pid_alive(pid: int) -> bool:
+    """True only for a live kiosk worker: after a reboot its PID may belong to another process."""
     if pid <= 0:
         return False
     try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
+        proc = psutil.Process(pid)
+        return proc.status() != psutil.STATUS_ZOMBIE and any("kiosk.heartbeat" in arg for arg in proc.cmdline())
+    except (psutil.Error, OSError):
         return False
-    except PermissionError:
-        return True
-    except OSError:
-        return False
-    return True
 
 
 def _read_pid(pid_path: Path) -> int | None:
@@ -141,10 +144,17 @@ def observe_kiosk(workspace_root: Path) -> dict[str, Any]:
 
 
 def start_kiosk(workspace_root: Path, mode: str = "nominal") -> dict[str, Any]:
+    with _PROCESS_LOCK:
+        return _start(workspace_root, mode)
+
+
+def _start(workspace_root: Path, mode: str) -> dict[str, Any]:
     paths = _paths(workspace_root)
     current = observe_kiosk(workspace_root)
     if current["state"] == "running":
         return current
+    # A worker that stopped writing its heartbeat is replaced, and old files must not count as health.
+    _terminate(paths)
 
     script = _WORKER_SCRIPT.format(
         state_path=str(paths["state"]),
@@ -176,7 +186,7 @@ def start_kiosk(workspace_root: Path, mode: str = "nominal") -> dict[str, Any]:
     return {
         "state": "stopped",
         "mode": "service_stopped",
-        "error": "kiosk process failed to heartbeart",
+        "error": "kiosk process did not report a heartbeat",
         "spawned_pid": proc.pid,
         "source": "process",
         "updated_at": _now(),
@@ -184,7 +194,11 @@ def start_kiosk(workspace_root: Path, mode: str = "nominal") -> dict[str, Any]:
 
 
 def stop_kiosk(workspace_root: Path, mode: str = "service_stopped") -> dict[str, Any]:
-    paths = _paths(workspace_root)
+    with _PROCESS_LOCK:
+        return _stop(workspace_root, mode)
+
+
+def _terminate(paths: dict[str, Path]) -> None:
     pid = _read_pid(paths["pid"])
     if pid and _pid_alive(pid):
         try:
@@ -196,8 +210,8 @@ def stop_kiosk(workspace_root: Path, mode: str = "service_stopped") -> dict[str,
             time.sleep(0.05)
         if _pid_alive(pid):
             try:
-                os.kill(pid, signal.SIGKILL)
-            except OSError:
+                psutil.Process(pid).kill()
+            except (psutil.Error, OSError):
                 pass
 
     for p in (paths["pid"], paths["hb"]):
@@ -206,6 +220,10 @@ def stop_kiosk(workspace_root: Path, mode: str = "service_stopped") -> dict[str,
         except OSError:
             pass
 
+
+def _stop(workspace_root: Path, mode: str) -> dict[str, Any]:
+    paths = _paths(workspace_root)
+    _terminate(paths)
     state = {
         "state": "stopped",
         "mode": mode,

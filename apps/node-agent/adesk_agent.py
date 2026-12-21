@@ -231,6 +231,23 @@ def claim_pairing_code(relay_url: str, code: str, creds_path: Path, name: str | 
     return data
 
 
+async def answer_proxy_frame(
+    frame: dict[str, Any],
+    client: httpx.AsyncClient,
+    local_api_url: str,
+    operator_token: str | None,
+    send: Any,
+) -> None:
+    """Run one proxied request to the end, so a slow one never holds back the others."""
+    try:
+        if wants_stream(frame):
+            await stream_proxy_frame(frame, client, local_api_url, operator_token, send)
+        else:
+            await send(await handle_proxy_frame(frame, client, local_api_url, operator_token))
+    except websockets.exceptions.ConnectionClosed:
+        logger.warning("The relay connection closed before a reply was sent.")
+
+
 async def run_agent(
     relay_url: str,
     node_id: str,
@@ -241,6 +258,8 @@ async def run_agent(
     validate_local_api_url(local_api_url)
     ws_url = _to_ws_url(relay_url)
     backoff = 1.0
+    # asyncio keeps only weak references to tasks, so running ones are held here.
+    running: set[asyncio.Task[None]] = set()
 
     async with httpx.AsyncClient(timeout=175.0) as http_client:
         while True:
@@ -270,24 +289,11 @@ async def run_agent(
                         if not isinstance(frame, dict):
                             continue
 
-                        if wants_stream(frame):
-                            asyncio.create_task(
-                                stream_proxy_frame(
-                                    frame,
-                                    http_client,
-                                    local_api_url,
-                                    operator_token,
-                                    send_frame,
-                                )
-                            )
-                        else:
-                            reply = await handle_proxy_frame(
-                                frame,
-                                http_client,
-                                local_api_url,
-                                operator_token,
-                            )
-                            await send_frame(reply)
+                        task = asyncio.create_task(
+                            answer_proxy_frame(frame, http_client, local_api_url, operator_token, send_frame)
+                        )
+                        running.add(task)
+                        task.add_done_callback(running.discard)
             except Exception as exc:
                 logger.warning("Relay connection dropped (%s); reconnecting in %.1fs", exc, backoff)
                 await asyncio.sleep(backoff)

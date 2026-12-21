@@ -79,9 +79,16 @@ body {
   color: var(--text-secondary);
 }
 
+.tab-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-inline-size: 0;
+}
+
 .ops-strip {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0;
   border: 1px solid var(--border-hairline);
   border-radius: 6px;
@@ -775,6 +782,11 @@ body {
   letter-spacing: 0.03em;
 }
 
+.pill-neutral {
+  background-color: var(--surface-subtle);
+  color: var(--text-secondary);
+}
+
 .pill-ok {
   background-color: var(--status-ok-bg);
   color: var(--status-ok-fg);
@@ -983,6 +995,11 @@ body {
   z-index: 30;
 }
 
+/* Without the inspector column the guide button would sit on top of Send. */
+.inspector-collapsed .composer-dock {
+  padding-inline-end: 136px;
+}
+
 .guide-card {
   inline-size: min(340px, calc(100vw - 32px));
   background-color: var(--surface-elevated);
@@ -1022,6 +1039,15 @@ body {
   .desk-app,
   .desk-app.inspector-collapsed {
     grid-template-columns: 1fr;
+  }
+
+  .guide-dock {
+    position: static;
+    padding: var(--space-3);
+  }
+
+  .inspector-collapsed .composer-dock {
+    padding-inline-end: var(--space-4);
   }
 
   .sidebar {

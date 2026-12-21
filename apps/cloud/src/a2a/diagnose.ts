@@ -10,7 +10,9 @@
  * fallback, and on a shared node a guest site only gets the kiosk recovery proposal.
  */
 
+import { runWorkersAi } from "../ai";
 import type { Env } from "../env";
+import { analysisRequestFrom, analyzeFromRelay, isMissingNodeAi } from "./relayAnalysis";
 import { GUEST_FIRMWARE_MESSAGE, isGuestDecisionAction, parseSharedNodeIds } from "../sharedNodes";
 
 interface NodeRow {
@@ -140,6 +142,28 @@ export async function fetchViaDo(
   }
 }
 
+/** Read-only analysis run by the relay for a node that has no cloud AI credentials. */
+export async function relayAnalysis(
+  env: Env,
+  nodeId: string,
+  payload: unknown,
+): Promise<Record<string, unknown> | null> {
+  return analyzeFromRelay(
+    (path) => fetchViaDo(env, nodeId, path),
+    ({ system, prompt }) =>
+      runWorkersAi(
+        env,
+        "cloud_heavy",
+        [
+          { role: "system", content: system },
+          { role: "user", content: prompt },
+        ],
+        700,
+      ),
+    analysisRequestFrom(payload),
+  );
+}
+
 // ─── Main diagnosis ───────────────────────────────────────────────────────────
 
 export async function runDiagnosis(
@@ -229,6 +253,11 @@ export async function runDiagnosis(
     } catch {
       // Fall through to legacy telemetry check if response was malformed.
     }
+  } else if (isMissingNodeAi(analyzeRes.status, analyzeRes.body)) {
+    const data = await relayAnalysis(env, target.node_id, analyzePayload);
+    if (data) {
+      return restrictForGuest(formatAgentDecision(target, nodeInfos, data as AgentAnalyzeData), guest);
+    }
   }
 
   // 2) Fallback path for older edge nodes without /api/agent/analyze.
@@ -272,7 +301,7 @@ function formatAgentDecision(
     );
   }
   if (data.kiosk?.state) {
-    telLines.push(`Kiosk: ${data.kiosk.state} (${data.kiosk.mode ?? "nominal"})`);
+    telLines.push(`Kiosk service: ${data.kiosk.state} (${data.kiosk.mode ?? "nominal"})`);
   }
 
   const inspected = (data.inspected_files ?? []).length
@@ -285,7 +314,7 @@ function formatAgentDecision(
     : "";
 
   const summary = [
-    `## ADesk EdgeOps Jetson Analysis · ${target.name}`,
+    `## ADesk EdgeOps analysis · ${target.name}`,
     "",
     `### Analysis (${data.category ?? "diagnostics"})`,
     data.analysis || "_No analysis returned._",
@@ -320,6 +349,8 @@ function formatAgentDecision(
         target_host: proposedAction.target_host ?? data.m5core?.effective_target_host ?? "caja-pasele.local",
       },
     };
+    // Only firmware actions address a device; a service recovery must not carry one.
+    if (actionType === "recover_kiosk") proposed.payload = { action_type: actionType };
 
     const isFirmwareOta = actionType === "firmware_ota";
     const pipelineSteps = isFirmwareOta
@@ -329,7 +360,7 @@ function formatAgentDecision(
           "2. Build with PlatformIO (`env=ota`) — if compilation fails, the file is automatically rolled back.",
           `3. Push the firmware via wireless OTA to the M5Core at \`${proposedAction.target_host ?? data.m5core?.effective_target_host ?? "caja-pasele.local"}\`.`,
         ].join("\n")
-      : `**Approving this single request automatically runs on the Jetson:** ${proposed.summary}`;
+      : `**Approving this single request runs on ${target.name}:** ${proposed.summary}`;
 
     authMessage = [
       summary,
@@ -342,7 +373,7 @@ function formatAgentDecision(
       "",
       pipelineSteps,
       "",
-      "Reply **approve** to run the full pipeline in one step, or **reject** to cancel.",
+      "Reply **approve** to run it, or **reject** to cancel.",
     ]
       .filter(Boolean)
       .join("\n");
@@ -392,7 +423,7 @@ async function runLegacyDiagnosis(
       const kiosk = parsed.data ?? {};
       const state = String(kiosk["state"] ?? "unknown");
       const mode = String(kiosk["mode"] ?? "nominal");
-      kioskSummary = `Demo kiosk: ${state} (mode: ${mode})`;
+      kioskSummary = `Kiosk service: ${state} (mode: ${mode})`;
 
       if (state === "stopped" || mode === "service_stopped") {
         needsAuth = true;
@@ -412,10 +443,10 @@ async function runLegacyDiagnosis(
         };
       }
     } catch {
-      kioskSummary = "Demo kiosk status response could not be parsed.";
+      kioskSummary = "The kiosk service status could not be parsed.";
     }
   } else if (kioskRes.status !== 404) {
-    kioskSummary = `Demo kiosk status unavailable (HTTP ${kioskRes.status}).`;
+    kioskSummary = `Kiosk service status unavailable (HTTP ${kioskRes.status}).`;
   }
 
   const summary = [
@@ -428,7 +459,9 @@ async function runLegacyDiagnosis(
     "",
     needsAuth
       ? "### Next\nHuman authorization required before any remediation."
-      : "### Next\nNo authorized remediation required. Board posture is nominal.",
+      : telRes.ok && kioskRes.ok
+        ? "### Next\nNo remediation required: the node answers and its kiosk service is running."
+        : "### Next\nThe diagnosis is incomplete because the node did not return every reading. Run it again.",
   ]
     .filter(Boolean)
     .join("\n");

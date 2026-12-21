@@ -27,6 +27,8 @@ ACTOR = "edge-codegen"
 _SITE_RE = re.compile(r"^[A-Za-z0-9._:-]{4,128}$")
 _NONCE_RE = re.compile(r"^[A-Za-z0-9_-]{12,128}$")
 _MAX_BODY_BYTES = 64 * 1024
+# The relay applies the same cap to the cloud_heavy system prompt.
+_MAX_SYSTEM_CHARS = 12000
 
 
 def _unavailable(code: str, message: str) -> HTTPException:
@@ -77,12 +79,12 @@ def sign_bridge_request(
 
 
 def cloud_complete(system: str, messages: list[dict[str, str]], timeout_seconds: float = 120.0) -> dict[str, Any]:
-    """Run one cloud_heavy completion. Returns {content, model, latency_ms}."""
+    """Run one cloud_heavy completion. Returns {content, model, route_tier, latency_ms}."""
     relay = _relay_url()
     secret = _bridge_secret()
     site_id = _site_id()
 
-    payload = {"tier": CLOUD_TIER, "system": system[:4000], "messages": messages[-12:]}
+    payload = {"tier": CLOUD_TIER, "system": system[:_MAX_SYSTEM_CHARS], "messages": messages[-12:]}
     body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
     if len(body) > _MAX_BODY_BYTES:
         raise HTTPException(status_code=413, detail={"code": "CODEGEN_PROMPT_TOO_LARGE", "message": "Prompt exceeds 64 KB."})
@@ -136,5 +138,6 @@ def cloud_complete(system: str, messages: list[dict[str, str]], timeout_seconds:
     return {
         "content": content,
         "model": str(data.get("model", "unknown")),
+        "route_tier": str(data.get("route_tier", CLOUD_TIER)),
         "latency_ms": int(data.get("latency_ms", 0) or 0),
     }

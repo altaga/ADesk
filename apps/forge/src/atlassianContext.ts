@@ -181,7 +181,7 @@ async function runConfluenceSearch(
   queryText: string,
 ): Promise<ConfluenceRunbookHit[]> {
   const tokens = queryText
-    .replace(/[^a-zA-Z0-9\s_-]/g, " ")
+    .replace(/[^\p{L}\p{N}\s_-]/gu, " ")
     .split(/\s+/)
     .filter((word) => word.length >= 3)
     .slice(0, 4);
@@ -191,9 +191,17 @@ async function runConfluenceSearch(
       ? `type=page AND (${tokens.map((t) => `text ~ "${t}"`).join(" OR ")})`
       : "type=page ORDER BY lastmodified DESC";
 
-  const resp = await requester().requestConfluence(route`/wiki/rest/api/content/search?cql=${cql}&limit=5`, {
-    headers: { Accept: "application/json" },
-  });
+  let resp: Awaited<ReturnType<AsAppFetchMethods["requestConfluence"]>>;
+  try {
+    resp = await requester().requestConfluence(route`/wiki/rest/api/content/search?cql=${cql}&limit=5`, {
+      headers: { Accept: "application/json" },
+    });
+  } catch (err) {
+    // Forge shows its consent screen from this error, so it must reach the platform.
+    if ((err as Error | undefined)?.name === "NEEDS_AUTHENTICATION_ERR") throw err;
+    // A site without Confluence still gets its diagnosis, without runbooks.
+    return [];
+  }
 
   if (!resp.ok) {
     return [];

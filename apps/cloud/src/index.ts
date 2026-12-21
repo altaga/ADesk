@@ -6,6 +6,9 @@ import { AgentTaskDO } from "./relay/AgentTaskDO";
 import { verifyFit } from "./a2a/fit";
 import { handleJsonRpc } from "./a2a/jsonrpc";
 import { guestProxyDecision, parseSharedNodeIds } from "./sharedNodes";
+import { runWorkersAi, type ChatTurn, type CloudTier } from "./ai";
+import { fetchViaDo, getRelayConnected, relayAnalysis } from "./a2a/diagnose";
+import { isMissingNodeAi } from "./a2a/relayAnalysis";
 
 // Re-export Durable Object classes so Wrangler can register them.
 export { NodeRelay, AgentTaskDO };
@@ -55,21 +58,6 @@ function validateNodePath(rawPath: string): string | null {
     return null;
   }
   return rawPath;
-}
-
-async function getRelayConnected(env: Env, nodeId: string): Promise<boolean> {
-  try {
-    const id = env.NODE_RELAY.idFromName(nodeId);
-    const stub = env.NODE_RELAY.get(id);
-    const resp = await stub.fetch("https://relay/status");
-    if (!resp.ok) {
-      return false;
-    }
-    const data = (await resp.json()) as { connected?: boolean };
-    return Boolean(data.connected);
-  } catch {
-    return false;
-  }
 }
 
 async function forwardViaRelay(
@@ -234,7 +222,11 @@ async function handleRoute(request: Request, env: Env, requestId: string): Promi
       return jsonError("INVALID_JSON", "Malformed JSON payload.", requestId, 400);
     }
 
-    const cloudId = typeof body.cloudId === "string" ? body.cloudId.trim() : auth.identity.siteId;
+    // The signed site is the authority; a body that names another site is refused.
+    const cloudId = auth.identity.siteId;
+    if (body.cloudId !== undefined && body.cloudId !== cloudId) {
+      return jsonError("SITE_MISMATCH", "cloudId does not match the signed site.", requestId, 403, { field: "cloudId" });
+    }
     const siteUrl = typeof body.siteUrl === "string" ? body.siteUrl.trim().slice(0, 512) : null;
     const productType = typeof body.productType === "string" ? body.productType.trim().slice(0, 64) : "jira";
 
@@ -266,7 +258,11 @@ async function handleRoute(request: Request, env: Env, requestId: string): Promi
       return jsonError("INVALID_JSON", "Malformed JSON payload.", requestId, 400);
     }
 
-    const cloudId = typeof body.cloudId === "string" ? body.cloudId.trim() : auth.identity.siteId;
+    // The signed site is the authority; a body that names another site is refused.
+    const cloudId = auth.identity.siteId;
+    if (body.cloudId !== undefined && body.cloudId !== cloudId) {
+      return jsonError("SITE_MISMATCH", "cloudId does not match the signed site.", requestId, 403, { field: "cloudId" });
+    }
     await env.DB.prepare("DELETE FROM jira_installations WHERE cloud_id = ?").bind(cloudId).run();
 
     return jsonOk({ uninstalled: true, cloudId }, requestId);
@@ -515,6 +511,20 @@ async function handleRoute(request: Request, env: Env, requestId: string): Promi
     }
 
     const forwardedBody = payload === undefined ? "" : JSON.stringify(payload);
+
+    // A node without cloud AI credentials cannot analyze; the relay does it, read-only.
+    if (targetMethod === "POST" && targetPath === "/api/agent/analyze") {
+      const reply = await fetchViaDo(env, nodeId, targetPath, "POST", forwardedBody);
+      if (isMissingNodeAi(reply.status, reply.body)) {
+        const analysis = await relayAnalysis(env, nodeId, payload);
+        if (analysis) return jsonOk(analysis, requestId);
+      }
+      return new Response(reply.body, {
+        status: reply.status,
+        headers: { "content-type": "application/json; charset=utf-8", "x-request-id": requestId },
+      });
+    }
+
     return forwardViaRelay(env, nodeId, requestId, {
       method: targetMethod,
       path: targetPath,
@@ -528,6 +538,7 @@ async function handleRoute(request: Request, env: Env, requestId: string): Promi
       tier?: unknown;
       system?: unknown;
       messages?: unknown;
+      max_tokens?: unknown;
     };
     try {
       body = JSON.parse(rawBody || "{}") as typeof body;
@@ -535,64 +546,47 @@ async function handleRoute(request: Request, env: Env, requestId: string): Promi
       return jsonError("INVALID_JSON", "Malformed JSON payload.", requestId, 400);
     }
 
-    const tier = typeof body.tier === "string" && body.tier === "cloud_heavy" ? "cloud_heavy" : "cloud_fast";
-    const model =
-      tier === "cloud_heavy"
-        ? "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
-        : "@cf/meta/llama-3.1-8b-instruct-fast";
-    const systemPrompt = typeof body.system === "string" ? body.system.slice(0, 4000) : "";
-    const rawMsgs = Array.isArray(body.messages) ? body.messages : [];
-    const formatted: Array<{ role: "system" | "user" | "assistant"; content: string }> = [];
-    if (systemPrompt) {
-      formatted.push({ role: "system", content: systemPrompt });
-    }
+    const tier: CloudTier = body.tier === "cloud_heavy" ? "cloud_heavy" : "cloud_fast";
+    const maxSystemChars = tier === "cloud_heavy" ? 12000 : 6000;
     const maxMsgChars = tier === "cloud_heavy" ? 32000 : 3000;
-    for (const m of rawMsgs.slice(-12)) {
+    const systemPrompt = typeof body.system === "string" ? body.system.slice(0, maxSystemChars) : "";
+    const formatted: ChatTurn[] = systemPrompt ? [{ role: "system", content: systemPrompt }] : [];
+    let userTurns = 0;
+    for (const m of (Array.isArray(body.messages) ? body.messages : []).slice(-12)) {
       if (m && typeof m === "object") {
         const rec = m as { role?: unknown; content?: unknown };
         if ((rec.role === "user" || rec.role === "assistant") && typeof rec.content === "string" && rec.content.trim()) {
           formatted.push({ role: rec.role, content: rec.content.slice(0, maxMsgChars) });
+          userTurns += 1;
         }
       }
     }
-    if (formatted.length === 0) {
+    if (userTurns === 0) {
       return jsonError("VALIDATION_ERROR", "At least one message is required.", requestId, 400);
     }
+    // Callers with a short deadline ask for a shorter reply; the tier limit always applies.
+    const maxTokens =
+      typeof body.max_tokens === "number" && Number.isInteger(body.max_tokens) && body.max_tokens >= 64
+        ? body.max_tokens
+        : undefined;
 
-    const started = Date.now();
     try {
-      const aiRunner = env.AI as unknown as {
-        run: (
-          modelName: string,
-          input: { messages: Array<{ role: string; content: string }>; max_tokens?: number; temperature?: number },
-        ) => Promise<{ response?: string }>;
-      };
-      // Workers AI defaults to a short max_tokens; code generation needs room for whole files.
-      const maxTokens = tier === "cloud_heavy" ? 6144 : 1024;
-      const aiResp = await aiRunner.run(model, { messages: formatted, max_tokens: maxTokens, temperature: 0.1 });
-      const latencyMs = Date.now() - started;
-      const content =
-        typeof aiResp?.response === "string"
-          ? aiResp.response.trim()
-          : aiResp?.response && typeof aiResp.response === "object"
-            ? JSON.stringify(aiResp.response)
-            : "";
-      if (!content) {
+      const reply = await runWorkersAi(env, tier, formatted, maxTokens);
+      if (!reply.content) {
         return jsonError("AI_EMPTY_RESPONSE", "Cloudflare Workers AI returned an empty response.", requestId, 502);
       }
       return jsonOk(
-        {
-          content,
-          route_tier: tier,
-          model,
-          latency_ms: latencyMs,
-        },
+        { content: reply.content, route_tier: tier, model: reply.model, latency_ms: reply.latencyMs },
         requestId,
       );
     } catch {
-      return jsonError("AI_UNAVAILABLE", "Cloudflare Workers AI request failed.", requestId, 502, {
-        retryable: true,
-      });
+      return jsonError(
+        "AI_UNAVAILABLE",
+        "The cloud model did not answer. Try again in a minute.",
+        requestId,
+        502,
+        { retryable: true },
+      );
     }
   }
 

@@ -18,7 +18,8 @@ interface IssueInfo {
 
 interface NodeSummary {
   node_id: string;
-  site_id: string;
+  /** True for the evaluation node that every site can use; the relay hides its owner. */
+  shared?: boolean;
   name: string;
   platform: string;
   arch: string;
@@ -148,10 +149,47 @@ function unwrap<T>(res: BridgeResult<T>, fallbackMsg: string): T {
   return res.data;
 }
 
+/** One failed call must not blank the whole desk: it becomes an error result of its own. */
+async function call<T>(method: string, payload?: Record<string, unknown>): Promise<BridgeResult<T>> {
+  try {
+    return await invoke<BridgeResult<T>>(method, payload);
+  } catch (err) {
+    return { ok: false, error: { message: err instanceof Error ? err.message : "The request failed." } };
+  }
+}
+
+function nodeLabel(node: NodeSummary): string {
+  return `${node.name} (${node.shared ? "shared, " : ""}${node.connected ? "online" : "offline"})`;
+}
+
 function formatUptime(seconds: number): string {
   const hrs = Math.floor(seconds / 3600);
   const mins = Math.floor((seconds % 3600) / 60);
   return `${hrs}h ${mins}m`;
+}
+
+function formatTime(iso: string): string {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime())
+    ? iso
+    : date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "medium" });
+}
+
+/** Command output as text; any other result stays as readable JSON. */
+function formatExecution(raw: string): string {
+  try {
+    const parsed = JSON.parse(raw) as { exit_code?: unknown; stdout?: unknown; stderr?: unknown; message?: unknown };
+    if (typeof parsed.exit_code === "number") {
+      return [`exit=${parsed.exit_code}`, parsed.stdout, parsed.stderr]
+        .filter((part): part is string => typeof part === "string" && part.trim() !== "")
+        .map((part) => part.trim())
+        .join("\n");
+    }
+    if (typeof parsed.message === "string") return parsed.message;
+    return JSON.stringify(parsed, null, 2);
+  } catch {
+    return raw;
+  }
 }
 
 function parseToolSteps(raw: string | null): ToolStep[] {
@@ -185,7 +223,6 @@ export function App() {
   const [kioskStatus, setKioskStatus] = useState<{
     state: string;
     mode: string;
-    recovered_from?: string;
   } | null>(null);
   const [recoveringKiosk, setRecoveringKiosk] = useState(false);
   const [injectingFault, setInjectingFault] = useState(false);
@@ -199,6 +236,8 @@ export function App() {
 
   const [chats, setChats] = useState<ChatSummary[]>([]);
   const [activeChatId, setActiveChatId] = useState<string>("");
+  const [armedDelete, setArmedDelete] = useState<string | null>(null);
+  const [decidingId, setDecidingId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [promptInput, setPromptInput] = useState("");
   const [routeTier, setRouteTier] = useState<RouteTierChoice>("auto");
@@ -227,68 +266,50 @@ export function App() {
   const activeIssue =
     nativeIssue ?? recentIssues.find((item) => item.key === selectedIssueKey) ?? null;
 
+  // Only the newest load may write state: a slow, older reply must not undo a newer one.
+  const nodeLoad = useRef(0);
+
   const loadNodeContext = useCallback(async (nodeId: string, dirPath = ".") => {
-    const [telRes, modRes, wsRes, kioskRes] = await Promise.all([
-      invoke<BridgeResult<{ data?: TelemetryData } & TelemetryData>>("getNodeTelemetry", { node_id: nodeId }),
-      invoke<BridgeResult<{ data?: { models?: OllamaModel[] }; models?: OllamaModel[] }>>("getOllamaModels", {
-        node_id: nodeId,
+    const load = (nodeLoad.current += 1);
+    const isCurrent = () => nodeLoad.current === load;
+
+    // Each panel fills as soon as its own reading arrives.
+    await Promise.all([
+      call<{ data?: TelemetryData } & TelemetryData>("getNodeTelemetry", { node_id: nodeId }).then((res) => {
+        if (isCurrent()) setTelemetry(res.ok && res.data ? (res.data.data ?? res.data) : null);
       }),
-      invoke<BridgeResult<{ data?: { entries?: WorkspaceEntry[] }; entries?: WorkspaceEntry[] }>>(
-        "listNodeWorkspace",
-        { node_id: nodeId, path: dirPath },
-      ),
-      invoke<
-        BridgeResult<{
-          data?: { state?: string; mode?: string; recovered_from?: string };
-          state?: string;
-          mode?: string;
-          recovered_from?: string;
-        }>
-      >("getKioskStatus", { node_id: nodeId }),
+      call<{ data?: { models?: OllamaModel[] }; models?: OllamaModel[] }>("getOllamaModels", {
+        node_id: nodeId,
+      }).then((res) => {
+        if (isCurrent()) setOllamaModels(res.ok ? (res.data?.data?.models ?? res.data?.models ?? []) : []);
+      }),
+      call<{ data?: { entries?: WorkspaceEntry[] }; entries?: WorkspaceEntry[] }>("listNodeWorkspace", {
+        node_id: nodeId,
+        path: dirPath,
+      }).then((res) => {
+        if (!isCurrent() || !res.ok || !res.data) return;
+        setWsPath(dirPath);
+        setWsEntries(res.data.data?.entries ?? res.data.entries ?? []);
+      }),
+      call<{ data?: { state?: string; mode?: string }; state?: string; mode?: string }>("getKioskStatus", {
+        node_id: nodeId,
+      }).then((res) => {
+        if (!isCurrent()) return;
+        const raw = res.ok ? (res.data?.data ?? res.data) : undefined;
+        setKioskStatus(typeof raw?.state === "string" ? { state: raw.state, mode: raw.mode ?? "unknown" } : null);
+      }),
     ]);
-
-    if (telRes.ok && telRes.data) {
-      setTelemetry(telRes.data.data ?? telRes.data);
-    } else {
-      setTelemetry(null);
-    }
-
-    if (modRes.ok && modRes.data) {
-      setOllamaModels(modRes.data.data?.models ?? modRes.data.models ?? []);
-    } else {
-      setOllamaModels([]);
-    }
-
-    if (wsRes.ok && wsRes.data) {
-      setWsPath(dirPath);
-      setWsEntries(wsRes.data.data?.entries ?? wsRes.data.entries ?? []);
-    }
-
-    if (kioskRes.ok && kioskRes.data) {
-      const raw = kioskRes.data.data ?? kioskRes.data;
-      if (raw && typeof raw.state === "string") {
-        setKioskStatus({
-          state: raw.state,
-          mode: typeof raw.mode === "string" ? raw.mode : "unknown",
-          recovered_from: typeof raw.recovered_from === "string" ? raw.recovered_from : undefined,
-        });
-      } else {
-        setKioskStatus(null);
-      }
-    } else {
-      setKioskStatus(null);
-    }
   }, []);
 
   const loadIssueScopedData = useCallback(async (issueKeyArg: string) => {
     const scopePayload = issueKeyArg ? { selected_issue_key: issueKeyArg } : { scope: "all" };
     const [approvalsRes, auditRes, contextRes, graphRes] = await Promise.all([
-      invoke<BridgeResult<{ approvals: ApprovalRecord[] }>>("listApprovals", scopePayload),
-      invoke<BridgeResult<{ events: AuditEvent[] }>>("listAudit", scopePayload),
-      invoke<BridgeResult<{ runbooks: ConfluenceHit[] }>>("getConnectedContext", {
+      call<{ approvals: ApprovalRecord[] }>("listApprovals", scopePayload),
+      call<{ events: AuditEvent[] }>("listAudit", scopePayload),
+      call<{ runbooks: ConfluenceHit[] }>("getConnectedContext", {
         selected_issue_key: issueKeyArg || undefined,
       }),
-      invoke<BridgeResult<TeamworkGraphData>>("getTeamworkGraph", {
+      call<TeamworkGraphData>("getTeamworkGraph", {
         selected_issue_key: issueKeyArg || undefined,
       }),
     ]);
@@ -303,13 +324,18 @@ export function App() {
       setMessages([]);
       return;
     }
-    const res = await invoke<BridgeResult<{ messages: ChatMessage[] }>>("getChatMessages", { chat_id: chatId });
+    const res = await call<{ messages: ChatMessage[] }>("getChatMessages", { chat_id: chatId });
     if (res.ok && res.data) {
       setMessages(res.data.messages);
     }
   }, []);
 
+  // Read through a ref: a changed selection must not reload the whole desk.
+  const selection = useRef({ activeChatId, selectedIssueKey, selectedNodeId });
+  selection.current = { activeChatId, selectedIssueKey, selectedNodeId };
+
   const refreshAll = useCallback(async () => {
+    const { activeChatId, selectedIssueKey, selectedNodeId } = selection.current;
     setLoading(true);
     setErrorMsg(null);
     try {
@@ -332,12 +358,15 @@ export function App() {
       setSelectedIssueKey(resolvedIssueKey);
 
       const [nodesRes, chatsRes] = await Promise.all([
-        invoke<BridgeResult<{ nodes: NodeSummary[] }>>("listNodes"),
-        invoke<BridgeResult<{ chats: ChatSummary[] }>>("listChats"),
+        call<{ nodes: NodeSummary[] }>("listNodes"),
+        call<{ chats: ChatSummary[] }>("listChats"),
       ]);
 
-      const nodeList = unwrap(nodesRes, "Unable to list edge nodes.").nodes;
-      const chatList = unwrap(chatsRes, "Unable to list chats.").chats;
+      // Show what did load, and say what did not.
+      const nodeList = nodesRes.data?.nodes ?? [];
+      const chatList = chatsRes.data?.chats ?? [];
+      const failed = [nodesRes, chatsRes].find((res) => !res.ok);
+      if (failed) setErrorMsg(failed.error?.message ?? "Some desk data could not be loaded. Select Refresh.");
       setNodes(nodeList);
       setChats(chatList);
 
@@ -352,6 +381,8 @@ export function App() {
           ? activeChatId
           : chatList[0]?.chat_id ?? "";
       setActiveChatId(preferredChat);
+      // The desk is usable from here; its panels fill as the node answers.
+      setLoading(false);
 
       await Promise.all([
         loadIssueScopedData(resolvedIssueKey),
@@ -365,7 +396,7 @@ export function App() {
     } finally {
       setLoading(false);
     }
-  }, [activeChatId, loadChatMessages, loadIssueScopedData, loadNodeContext, selectedIssueKey, selectedNodeId]);
+  }, [loadChatMessages, loadIssueScopedData, loadNodeContext]);
 
   useEffect(() => {
     void refreshAll();
@@ -382,7 +413,9 @@ export function App() {
       index: "01",
       label: "Board",
       value: activeNode ? (boardOnline ? "ONLINE" : "OFFLINE") : "UNPAIRED",
-      detail: activeNode?.name ?? "Pair a node from Fleet",
+      detail: activeNode
+        ? `${activeNode.name}${activeNode.shared ? " · shared evaluation node" : ""}`
+        : "Pair a board from Fleet",
       tone: !activeNode ? "idle" : boardOnline ? "ok" : "danger",
     },
     {
@@ -407,7 +440,7 @@ export function App() {
       index: "01",
       title: "Observe",
       body: boardOnline
-        ? "Live telemetry + service posture from the board."
+        ? "Live telemetry and service state from the board."
         : "Board offline — reconnect the edge agent.",
       state: boardOnline ? "done" : "blocked",
     },
@@ -477,9 +510,15 @@ export function App() {
   };
 
   const handleDeleteChat = async (chatId: string) => {
+    // The first click arms the button; the second one deletes.
+    if (armedDelete !== chatId) {
+      setArmedDelete(chatId);
+      return;
+    }
+    setArmedDelete(null);
     setErrorMsg(null);
     try {
-      await invoke("deleteChat", { chat_id: chatId });
+      unwrap(await call<{ deleted: boolean }>("deleteChat", { chat_id: chatId }), "Unable to delete the chat.");
       setChats((prev) => prev.filter((c) => c.chat_id !== chatId));
       if (activeChatId === chatId) {
         setActiveChatId("");
@@ -604,21 +643,18 @@ export function App() {
       });
       const data = unwrap(res, "Kiosk recovery failed.");
       const inner = data.data ?? data;
-      setKioskStatus({
-        state: String(inner.state ?? "running"),
-        mode: String(inner.mode ?? "nominal"),
-        recovered_from:
-          typeof (inner as { recovered_from?: string }).recovered_from === "string"
-            ? (inner as { recovered_from?: string }).recovered_from
-            : "service_stopped",
-      });
+      if (inner.state !== "running") {
+        throw new Error("The node did not confirm that the kiosk service is running.");
+      }
+      setKioskStatus({ state: inner.state, mode: inner.mode ?? "unknown" });
       setMissionPhase("recovered");
       setStatusBanner(
-        `Recovered ${activeNode?.name || selectedNodeId} → ${String(inner.state ?? "running")} / ${String(inner.mode ?? "nominal")}. Post evidence to Jira to close the loop.`,
+        `Recovered ${activeNode?.name || selectedNodeId} → ${inner.state}. Post evidence to Jira to close the loop.`,
       );
       setIssueTab("diagnose");
       await loadNodeContext(selectedNodeId, wsPath);
     } catch (err) {
+      setMissionPhase("observed");
       setErrorMsg(err instanceof Error ? err.message : "Kiosk recovery failed.");
     } finally {
       setRecoveringKiosk(false);
@@ -633,7 +669,7 @@ export function App() {
       message_id: `tmp_${Date.now()}`,
       chat_id: activeChatId,
       role: "user",
-      content: `Diagnose ${selectedIssueKey} with live board telemetry & Confluence runbooks.`,
+      content: `Diagnose ${selectedIssueKey} with live board telemetry and Confluence runbooks.`,
       route_tier: null,
       model_used: null,
       latency_ms: null,
@@ -676,7 +712,7 @@ export function App() {
         node_id: selectedNodeId || undefined,
         node_name: activeNode?.name,
         selected_issue_key: selectedIssueKey,
-        diagnostic_text: latestAssistant?.content || shellLog[0]?.output || "Board telemetry verified.",
+        diagnostic_text: latestAssistant?.content || shellLog[0]?.output || undefined,
       });
       const data = unwrap(res, "Unable to post evidence comment to Jira.");
       setStatusBanner(`Posted structured telemetry & diagnosis comment to ${data.issue_key}.`);
@@ -698,7 +734,7 @@ export function App() {
       );
       if (res.ok && res.data) {
         const inner = res.data.data ?? (res.data as unknown as { stdout?: string; stderr?: string; exit_code?: number });
-        const outText = `exit=${inner.exit_code ?? 0}\n${inner.stdout || ""}${inner.stderr ? `\n${inner.stderr}` : ""}`.trim();
+        const outText = `exit=${inner.exit_code ?? "unknown"}\n${inner.stdout || ""}${inner.stderr ? `\n${inner.stderr}` : ""}`.trim();
         setShellLog((prev) => [{ cmd, output: outText }, ...prev]);
       } else if (res.error?.code === "APPROVAL_REQUIRED" || (res.error?.message ?? "").includes("approval")) {
         const aprRes = await invoke<BridgeResult<{ approval: ApprovalRecord }>>("createApproval", {
@@ -711,9 +747,11 @@ export function App() {
         if (aprRes.ok && aprRes.data?.approval) {
           setApprovals((prev) => [aprRes.data!.approval, ...prev]);
           setShellLog((prev) => [
-            { cmd, output: `Queued for HITL approval (${aprRes.data!.approval.approval_id}).` },
+            { cmd, output: `Queued for approval (${aprRes.data!.approval.approval_id}). Open Approvals to decide.` },
             ...prev,
           ]);
+        } else {
+          throw new Error(aprRes.error?.message || "The approval could not be queued.");
         }
       } else {
         throw new Error(res.error?.message || "Command blocked or failed.");
@@ -726,6 +764,8 @@ export function App() {
   };
 
   const handleDecision = async (approvalId: string, decision: "approve" | "reject") => {
+    if (decidingId) return;
+    setDecidingId(approvalId);
     setErrorMsg(null);
     setStatusBanner(null);
     try {
@@ -736,15 +776,22 @@ export function App() {
       });
       const updated = unwrap(res, `Failed to ${decision} approval.`).approval;
       setApprovals((prev) => prev.map((a) => (a.approval_id === approvalId ? updated : a)));
-      if (updated.issue_key) {
-        setStatusBanner(`Recorded ${updated.status.toUpperCase()} and posted audit comment to ${updated.issue_key}.`);
+      if (updated.status === "failed") {
+        setErrorMsg("The approved action ran but did not succeed. Its output is in the approval record.");
+      } else {
+        setStatusBanner(
+          `Recorded ${updated.status.toUpperCase()}${updated.issue_key ? ` and posted an audit comment to ${updated.issue_key}` : ""}.`,
+        );
       }
+      if (decision === "approve" && selectedNodeId) void loadNodeContext(selectedNodeId, wsPath);
       const auditRes = await invoke<BridgeResult<{ events: AuditEvent[] }>>("listAudit", {
         selected_issue_key: selectedIssueKey || undefined,
       });
       if (auditRes.ok && auditRes.data) setAuditEvents(auditRes.data.events);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Approval decision failed.");
+    } finally {
+      setDecidingId(null);
     }
   };
 
@@ -807,7 +854,9 @@ export function App() {
           <p className="brand-subtitle">
             {activeIssue
               ? activeIssue.summary
-              : "Light turns run free on your Jetson via Ollama; heavy diagnosis runs on Workers AI with live board context."}
+              : ollamaModels.length > 0
+                ? "Short turns run on the board’s local model; diagnosis runs on Workers AI with live board context."
+                : "Answers run on Workers AI with live board context."}
           </p>
           <div className="starter-grid">
             {[
@@ -881,13 +930,15 @@ export function App() {
                   <button
                     type="button"
                     className="btn btn-primary btn-sm"
+                    disabled={decidingId !== null}
                     onClick={() => void handleDecision(apr.approval_id, "approve")}
                   >
-                    Approve & Run
+                    {decidingId === apr.approval_id ? "Running…" : "Approve & Run"}
                   </button>
                   <button
                     type="button"
                     className="btn btn-danger btn-sm"
+                    disabled={decidingId !== null}
                     onClick={() => void handleDecision(apr.approval_id, "reject")}
                   >
                     Reject
@@ -1035,7 +1086,7 @@ export function App() {
                     {apr.issue_key ? `${apr.issue_key} · ` : ""}
                     {apr.summary}
                   </div>
-                  {apr.execution_output && <pre className="code-block">{apr.execution_output}</pre>}
+                  {apr.execution_output && <pre className="code-block">{formatExecution(apr.execution_output)}</pre>}
                 </td>
                 <td>
                   <span
@@ -1068,20 +1119,22 @@ export function App() {
                       <button
                         type="button"
                         className="btn btn-primary btn-sm"
+                        disabled={decidingId !== null}
                         onClick={() => void handleDecision(apr.approval_id, "approve")}
                       >
-                        Approve & Run
+                        {decidingId === apr.approval_id ? "Running…" : "Approve & Run"}
                       </button>
                       <button
                         type="button"
                         className="btn btn-danger btn-sm"
+                    disabled={decidingId !== null}
                         onClick={() => void handleDecision(apr.approval_id, "reject")}
                       >
                         Reject
                       </button>
                     </div>
                   ) : (
-                    <span>{apr.decided_by || "Recorded"}</span>
+                    <span>{apr.status === "rejected" ? "Rejected by an operator" : "Approved by an operator"}</span>
                   )}
                 </td>
               </tr>
@@ -1112,7 +1165,7 @@ export function App() {
         </div>
         {pairCodeResult && (
           <pre className="code-block">
-            {`Code: ${pairCodeResult.code}\nExpires: ${pairCodeResult.expires_at}\n\n# Option 1 — Local Docker Node (Windows PowerShell)\n.\\scripts\\onboard-local-node.ps1 -PairCode ${pairCodeResult.code} -NodeName ${pairNodeName || "adesk-local-node"}\n\n# Option 2 — Local Docker Node (macOS / Linux)\n./scripts/onboard-local-node.sh ${pairCodeResult.code} ${pairNodeName || "adesk-local-node"}\n\n# Option 3 — Direct Hardware / Jetson\npython adesk_agent.py --pair ${pairCodeResult.code} --name ${pairNodeName || "adesk-local-node"}`}
+            {`Code: ${pairCodeResult.code}\nExpires: ${pairCodeResult.expires_at}\n\n# Option 1 — Local Docker Node (Windows PowerShell)\n.\\scripts\\onboard-local-node.ps1 -PairCode ${pairCodeResult.code} -NodeName ${pairNodeName || "adesk-local-node"}\n\n# Option 2 — Local Docker Node (macOS / Linux)\n./scripts/onboard-local-node.sh ${pairCodeResult.code} ${pairNodeName || "adesk-local-node"}\n\n# Option 3 — Direct hardware\npython adesk_agent.py --pair ${pairCodeResult.code} --name ${pairNodeName || "adesk-local-node"}`}
           </pre>
         )}
         <div className="form-row">
@@ -1123,6 +1176,19 @@ export function App() {
       </div>
     </dialog>
   );
+
+  // Arrow keys, Home and End move between tabs (WAI-ARIA tabs pattern).
+  const handleTabKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const tabs = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+    const at = tabs.indexOf(document.activeElement as HTMLButtonElement);
+    if (at < 0) return;
+    const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: tabs.length - 1 }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    const next = tabs[(to + tabs.length) % tabs.length];
+    next.focus();
+    next.click();
+  };
 
   // Compact Issue Panel layout inside Jira tickets
   if (surface === "issuePanel") {
@@ -1164,7 +1230,7 @@ export function App() {
             >
               {nodes.map((node) => (
                 <option key={node.node_id} value={node.node_id}>
-                  {node.name} ({node.connected ? "online" : "offline"})
+                  {nodeLabel(node)}
                 </option>
               ))}
             </select>
@@ -1239,7 +1305,7 @@ export function App() {
           </div>
         )}
 
-        <nav className="tab-strip" role="tablist" aria-label="Issue Edge Views">
+        <div className="tab-strip" role="tablist" aria-label="Issue Edge Views" onKeyDown={handleTabKey}>
           {(
             [
               ["diagnose", "Diagnose & Chat"],
@@ -1252,19 +1318,22 @@ export function App() {
               key={key}
               type="button"
               role="tab"
+              id={`tab-${key}`}
+              aria-controls="issue-tabpanel"
               aria-selected={issueTab === key}
+              tabIndex={issueTab === key ? 0 : -1}
               className="tab-pill-btn"
               onClick={() => setIssueTab(key)}
             >
               {label}
             </button>
           ))}
-        </nav>
+        </div>
 
         {loading ? (
           <div className="skeleton" aria-busy="true" />
         ) : (
-          <>
+          <div id="issue-tabpanel" role="tabpanel" aria-labelledby={`tab-${issueTab}`} className="tab-panel">
             {issueTab === "diagnose" && (
               <>
                 {renderChatFeed()}
@@ -1317,7 +1386,7 @@ export function App() {
             )}
             {issueTab === "context" && (
               <section className="card">
-                <h2 className="card-title">Teamwork Graph ({teamworkGraph?.edges.length ?? 0} links)</h2>
+                <h2 className="card-title">Work item graph ({teamworkGraph?.edges.length ?? 0} links)</h2>
                 {teamworkGraph && teamworkGraph.edges.length > 0 ? (
                   teamworkGraph.edges.map((edge, idx) => (
                     <div key={idx} className="tool-step">
@@ -1325,7 +1394,7 @@ export function App() {
                     </div>
                   ))
                 ) : (
-                  <p className="brand-subtitle">No Teamwork Graph relationships detected yet.</p>
+                  <p className="brand-subtitle">No linked people, work items or runbooks yet.</p>
                 )}
                 <h2 className="card-title">Connected Confluence Runbooks</h2>
                 {runbooks.map((rb) => (
@@ -1339,12 +1408,12 @@ export function App() {
                 <h2 className="card-title">Audit Trail ({auditEvents.length})</h2>
                 {auditEvents.slice(0, 8).map((evt) => (
                   <div key={evt.event_id} className="tool-step">
-                    {evt.created_at} · <strong>{evt.event_type}</strong> ({evt.status})
+                    {formatTime(evt.created_at)} · <strong>{evt.event_type}</strong> ({evt.status})
                   </div>
                 ))}
               </section>
             )}
-          </>
+          </div>
         )}
         {renderPairDialog()}
       </main>
@@ -1386,7 +1455,7 @@ export function App() {
                 onClick={() => setView(key)}
               >
                 <span>{label}</span>
-                {badge && <span className="pill pill-warn">{badge}</span>}
+                {badge && <span className={`pill ${key === "approvals" ? "pill-warn" : "pill-neutral"}`}>{badge}</span>}
               </button>
             </li>
           ))}
@@ -1410,10 +1479,11 @@ export function App() {
               <button
                 type="button"
                 className="btn btn-sm"
-                aria-label={`Delete ${c.title}`}
+                aria-label={armedDelete === c.chat_id ? `Confirm: delete ${c.title}` : `Delete ${c.title}`}
+                onBlur={() => setArmedDelete(null)}
                 onClick={() => void handleDeleteChat(c.chat_id)}
               >
-                ×
+                {armedDelete === c.chat_id ? "Delete?" : "×"}
               </button>
             </li>
           ))}
@@ -1457,7 +1527,7 @@ export function App() {
             {nodes.length === 0 && <option value="">No paired boards</option>}
             {nodes.map((node) => (
               <option key={node.node_id} value={node.node_id}>
-                {node.name} ({node.connected ? "online" : "offline"})
+                {nodeLabel(node)}
               </option>
             ))}
           </select>
@@ -1670,7 +1740,10 @@ export function App() {
                         <tbody>
                           {nodes.map((n) => (
                             <tr key={n.node_id}>
-                              <td>{n.name}</td>
+                              <td>
+                                {n.name}
+                                {n.shared && <div className="brand-subtitle">Shared evaluation node</div>}
+                              </td>
                               <td className="field-input-mono">{n.node_id}</td>
                               <td>
                                 {n.platform} ({n.arch})
@@ -1706,7 +1779,7 @@ export function App() {
                         <tbody>
                           {auditEvents.slice(0, 15).map((evt) => (
                             <tr key={evt.event_id}>
-                              <td>{evt.created_at}</td>
+                              <td>{formatTime(evt.created_at)}</td>
                               <td>{evt.event_type}</td>
                               <td>{evt.status}</td>
                             </tr>
@@ -1807,7 +1880,7 @@ export function App() {
           )}
 
           <h2 className="sidebar-section-label">
-            Teamwork Graph ({teamworkGraph?.edges.length ?? 0})
+            Work item graph ({teamworkGraph?.edges.length ?? 0})
           </h2>
           {teamworkGraph && teamworkGraph.edges.length > 0 ? (
             <ul className="entry-list">

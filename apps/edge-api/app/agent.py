@@ -441,7 +441,7 @@ def analyze_and_decide(
             },
             "kiosk": {"state": kiosk.get("state"), "mode": kiosk.get("mode")},
             "m5core": {
-                "pio_ready": ota_status.get("pio_ready"),
+                "pio_ready": ota_status.get("pio_available"),
                 "network": m5core_net,
                 "effective_target_host": effective_target_host,
                 "device_health": device_health_resp,
@@ -520,7 +520,7 @@ def analyze_and_decide(
                 "uptime_seconds": telemetry.get("uptime_seconds"),
                 "kiosk": {"state": kiosk.get("state"), "mode": kiosk.get("mode")},
                 "ota": {
-                    "pio_ready": ota_status.get("pio_ready"),
+                    "pio_ready": ota_status.get("pio_available"),
                     "m5core_reachable": m5core_net,
                     "effective_target_host": effective_target_host,
                 },
@@ -637,7 +637,7 @@ def analyze_and_decide(
         },
         "kiosk": {"state": kiosk.get("state"), "mode": kiosk.get("mode")},
         "m5core": {
-            "pio_ready": ota_status.get("pio_ready"),
+            "pio_ready": ota_status.get("pio_available"),
             "network": m5core_net,
             "effective_target_host": effective_target_host,
             "device_health": device_health_resp,
@@ -675,7 +675,12 @@ def execute_approved_decision(
 
     if kind == "recover_kiosk":
         result = recover_kiosk(workspace_root)
-        return {"ok": True, "action_type": kind, "approval_id": aid, "result": result}
+        return {
+            "ok": result.get("state") == "running",
+            "action_type": kind,
+            "approval_id": aid,
+            "result": result,
+        }
 
     if kind == "firmware_rollback":
         result = rollback_firmware_patch(workspace_root, approved=True, approval_id=aid)

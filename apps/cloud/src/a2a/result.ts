@@ -41,6 +41,12 @@ export function formatExecutionResult(
     steps.push("**Not flashed**: the device is unchanged");
   }
 
+  if (action === "recover_kiosk") {
+    title = ok ? "Kiosk service recovered" : "Kiosk service did not start";
+    steps.push(ok ? "The kiosk service is running again" : "**Still stopped**: the node could not start the service");
+    if (ok && typeof result.pid === "number") steps.push(`Process ID ${result.pid}`);
+  }
+
   return [
     `## ${title}`,
     "",

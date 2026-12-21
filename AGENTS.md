@@ -14,7 +14,7 @@ Read this file first. Then read [`apps/forge/manifest.yml`](./apps/forge/manifes
 |---|---|
 | [`apps/forge/manifest.yml`](./apps/forge/manifest.yml) | Every Atlassian module, scope, egress rule and remote. Authoritative for module counts. |
 | [`apps/forge/src/index.ts`](./apps/forge/src/index.ts) | Handler exports for every Forge function in the manifest |
-| [`apps/forge/src/resolver.ts`](./apps/forge/src/resolver.ts) | Custom UI resolvers (25 methods), chat pipeline, tier routing (`selectAutoTier`), approvals |
+| [`apps/forge/src/resolver.ts`](./apps/forge/src/resolver.ts) | Custom UI resolvers (26 methods), chat pipeline, tier routing (`selectAutoTier`), approvals |
 | [`apps/forge/src/rovoActions.ts`](./apps/forge/src/rovoActions.ts) | Handlers for the 11 Forge actions used by Rovo and MCP |
 | [`apps/forge/src/triggers.ts`](./apps/forge/src/triggers.ts) | Issue-created and issue-assigned triggers, install and pre-uninstall lifecycle |
 | [`apps/forge/src/incidentWebtrigger.ts`](./apps/forge/src/incidentWebtrigger.ts) | Signed incident intake from the edge: open, deduplicate, route, resolve |
@@ -29,12 +29,17 @@ Read this file first. Then read [`apps/forge/manifest.yml`](./apps/forge/manifes
 | [`apps/cloud/src/relay/NodeRelay.ts`](./apps/cloud/src/relay/NodeRelay.ts) | Durable Object per node: outbound WebSocket (Hibernation API) and proxy frames |
 | [`apps/cloud/src/relay/AgentTaskDO.ts`](./apps/cloud/src/relay/AgentTaskDO.ts) | Durable Object per A2A task: state, alarms, execution, Jira comments and transitions |
 | [`apps/cloud/src/sharedNodes.ts`](./apps/cloud/src/sharedNodes.ts) | Shared node routing for multi-site access via `ADESK_SHARED_NODE_IDS` |
-| [`apps/cloud/src/a2a/`](./apps/cloud/src/a2a) | A2A 1.0 types, Forge Invocation Token check, JSON-RPC dispatcher, diagnosis |
+| [`apps/cloud/src/a2a/`](./apps/cloud/src/a2a) | A2A 1.0 types, Forge Invocation Token check, JSON-RPC dispatcher, diagnosis, Jira comment format (`adf.ts`) |
+| [`apps/cloud/src/a2a/relayAnalysis.ts`](./apps/cloud/src/a2a/relayAnalysis.ts) | Read-only analysis for nodes without cloud AI credentials |
+| [`apps/cloud/src/ai.ts`](./apps/cloud/src/ai.ts) | Workers AI models, token limits and the one function that calls them |
 | [`apps/cloud/migrations/`](./apps/cloud/migrations) | D1 schema, migrations `0001` to `0003` |
 | [`apps/cloud/scripts/`](./apps/cloud/scripts) | Operator verification scripts that act on live infrastructure; most of them read `secrets.env` |
 | [`apps/edge-api/app/`](./apps/edge-api/app) | FastAPI edge service (routes in section 4.5) |
-| [`apps/edge-api/tests/`](./apps/edge-api/tests) | 17 pytest tests |
-| [`apps/node-agent/`](./apps/node-agent) | Outbound agent `adesk_agent.py`, systemd unit, 2 pytest tests |
+| [`apps/edge-api/tests/`](./apps/edge-api/tests) | 20 pytest tests |
+| [`apps/cloud/test/`](./apps/cloud/test) | 25 tests: the real Worker in Miniflare, A2A, shared nodes, relay analysis |
+| [`apps/forge/test/`](./apps/forge/test) | 9 tests of the Forge backend with the platform packages replaced |
+| [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) | CI: type checks, all test suites and the UI build |
+| [`apps/node-agent/`](./apps/node-agent) | Outbound agent `adesk_agent.py`, systemd unit, 3 pytest tests |
 | [`apps/node-emu/`](./apps/node-emu) | Docker edge node with a sample workspace; binds `edge-api` to `127.0.0.1` |
 | [`firmware/m5core/`](./firmware/m5core) | M5Stack Core2 locker firmware (PlatformIO). `include/secrets.h` is gitignored. |
 | [`packages/shared/`](./packages/shared) | Shared TypeScript contracts |
@@ -82,7 +87,7 @@ Atlassian technology in use: Forge Custom UI, `jira:issuePanel`, `jira:globalPag
 11. **Patch safety.** Model output that is truncated or deletes most of a file is rejected, search-and-replace blocks must match exactly once, and a failed PlatformIO build restores the original file. (`firmware_patch.py`; tests `test_codegen_output_guard_blocks_truncation_and_mass_deletion`, `test_search_replace_edits_apply_only_when_unique`)
 12. **Content-bound restores.** A last-healthy restore re-checks the snapshot at execution and returns **`409 RESTORE_STALE`** if the source changed after the proposal. (`agent.py`, `last_healthy.py`; test `test_fault_after_a_healthy_build_restores_the_exact_source`)
 13. **OTA limits.** Build envs `m5stack-core2`, `ota` and `caja-digital`; flash env `ota` only; the target must be a single-label `.local` mDNS name or a private LAN IPv4 address; one retry. The watchdog is silenced during the flash and for **25 s** after it. (`ota.py`)
-14. **Cloud-only code generation, fail closed.** Firmware analysis and code generation use `cloud_heavy` through the relay and raise on any missing configuration or upstream error. There is no local-model fallback. (`cloud_ai.py`; test `test_codegen_is_cloud_only_and_fails_closed_without_bridge_secret`)
+14. **Cloud-only code generation, fail closed.** Firmware analysis and code generation use `cloud_heavy` through the relay and raise on any missing configuration or upstream error. There is no local-model fallback. When a node answers `/api/agent/analyze` with `503 BRIDGE_SECRET_MISSING`, the relay runs a **read-only** analysis instead: it uses GET routes only, never generates code, and can propose only `recover_kiosk`, decided from the observed service state and never from model text. (`relayAnalysis.ts`, `cloud_ai.py`; tests in `relayAnalysis.test.ts` and `test_codegen_is_cloud_only_and_fails_closed_without_bridge_secret`)
 15. **Watchdog debounce.** Defaults: poll every **10 s** (minimum 10), **2** consecutive polls of the same fault before reporting, **1** healthy poll to clear, **60 s** boot grace, **25 s** post-OTA grace. (`watchdog.py`; test `test_watchdog_ignores_faults_while_the_device_boots`)
 16. **Read-only USB monitor.** sysfs scan every **5 s**, 2 scans to open an incident, 2 to resolve it. It never changes kernel or udev USB authorization. (`usb_monitor.py`)
 17. **Signed incident intake.** Canonical string `POST\n/incident\n<ts>\n<nonce>\n<sha256(body)>`, window **±120 s**, nonce replay guard in Forge storage, one open work item per fingerprint label `adesk-fp-<device>-<fault>`. (`incidentWebtrigger.ts`)
@@ -133,7 +138,7 @@ Scopes: `storage:app`, `read:jira-work`, `write:jira-work`, `read:jira-user`, `r
 
 ### 4.3 Custom UI resolver methods (authoritative: `resolver.ts`)
 
-`getContext`, `listNodes`, `startPairing`, `getNodeTelemetry`, `getKioskStatus`, `recoverKiosk`, `injectKioskFault`, `getOllamaModels`, `listNodeWorkspace`, `readNodeFile`, `analyzeEdgeCode`, `runReadonlyDiagnostic`, `listChats`, `createChat`, `deleteChat`, `getChatMessages`, `sendChatMessage`, `runGuidedDiagnosis`, `postDiagnosticToJira`, `listApprovals`, `createApproval`, `decideApproval`, `listAudit`, `getConnectedContext`, `getTeamworkGraph` (25 methods).
+`getContext`, `listNodes`, `startPairing`, `getNodeTelemetry`, `getKioskStatus`, `recoverKiosk`, `injectKioskFault`, `getOllamaModels`, `listNodeWorkspace`, `readNodeFile`, `analyzeEdgeCode`, `runReadonlyDiagnostic`, `listChats`, `createChat`, `deleteChat`, `getChatMessages`, `sendChatMessage`, `runGuidedDiagnosis`, `postDiagnosticToJira`, `listApprovals`, `createApproval`, `decideApproval`, `listAudit`, `getConnectedContext`, `getTeamworkGraph`, `getM5CoreOtaStatus` (26 methods).
 
 ### 4.4 Relay routes (authoritative: `apps/cloud/src/index.ts`)
 
@@ -142,7 +147,7 @@ Scopes: `storage:app`, `read:jira-work`, `write:jira-work`, `read:jira-user`, `r
 | `GET /health` | Public | Liveness |
 | `GET /.well-known/agent.json` | Public | A2A agent card |
 | `POST /a2a/json-rpc` | Forge Invocation Token | A2A JSON-RPC 2.0 |
-| `POST /atlassian/installed`, `POST /atlassian/pre-uninstall` | HMAC bridge | Installation rows in D1 `jira_installations` |
+| `POST /atlassian/installed`, `POST /atlassian/pre-uninstall` | HMAC bridge | Installation rows in D1 `jira_installations`. The signed site is the authority; a body that names another site gets `403 SITE_MISMATCH` |
 | `GET /ws/node` | Node ID and node token | Node WebSocket into `NodeRelay` |
 | `POST /api/v1/nodes/pair/claim` | One-time pairing code | Returns the node ID and node token |
 | `POST /api/v1/nodes/pair/start` | HMAC bridge | Issues an `ADK-XXXX` code |
@@ -196,7 +201,7 @@ D1 tables in use: `nodes`, `pairing_codes`, `used_nonces`, `jira_installations`.
 | `local_fast` | Local Ollama model | 80 characters or less |
 | `cloud_fast` | `@cf/meta/llama-3.1-8b-instruct-fast` | Everything else |
 
-The relay caps message content at 32,000 characters on `cloud_heavy` and 3,000 on `cloud_fast`.
+The relay caps message content at 32,000 characters on `cloud_heavy` and 3,000 on `cloud_fast`, and the system prompt at 12,000 and 6,000. Replies are limited to 6,144 and 1,024 tokens; a caller can ask for fewer with `max_tokens`. The desk asks for 900, because Forge stops a resolver at 25 seconds.
 
 ---
 
@@ -224,7 +229,7 @@ The relay caps message content at 32,000 characters on `cloud_heavy` and 3,000 o
 | EdgeOps agent card live | verified 2026-12-20 | `GET /.well-known/agent.json` → `200`, name `ADesk EdgeOps` |
 | Device fault → one deduplicated Jira work item | verified 2026-12-19 | Work item ADESK-15 on the private development site |
 | USB intrusion → work item → closed on removal | verified 2026-12-19 | Work item ADESK-17, created 14:39 and closed 14:40 (UTC−5) |
-| Edge Python services | verified 2026-12-20 | 17 tests pass in `apps/edge-api`, 2 in `apps/node-agent` |
+| Edge Python services | verified 2026-12-21 | 20 tests pass in `apps/edge-api`, 3 in `apps/node-agent` |
 | TypeScript packages | verified 2026-12-20 | `tsc --noEmit` clean in `shared`, `cloud`, `forge`, `desk-ui` |
 | EdgeOps diagnosis, approval pause, patch → build → OTA | not verified in this snapshot | Code in `AgentTaskDO.ts`, `diagnose.ts`, `agent.py`, `firmware_patch.py`, `ota.py`; the team reports runs on its hardware during development |
 | Local and cloud chat with fenced tools | not verified in this snapshot | `router.py`, `resolver.ts`, `test_router_and_fenced_tool_execution` |
@@ -232,17 +237,18 @@ The relay caps message content at 32,000 characters on `cloud_heavy` and 3,000 o
 | Workspace reader withholds secret files | verified 2026-12-20 | `workspace.py`; test `test_workspace_never_lists_or_reads_device_secrets` |
 | Rovo `ADesk Triage` live telemetry & diagnostics | verified 2026-12-20 | Live Rovo session (`list-nodes`, telemetry, `uname -a`) |
 | A2A tasks bound to their site; explicit approve or reject | deployed 2026-12-20 | Live relay (`AgentTaskDO.ts`, `jsonrpc.ts`), EdgeOps session verified on `ADESK-18` |
-| Shared node routing (`sharedNodes.test.ts`) | verified 2026-12-20 | 6 tests pass in `apps/cloud/test/sharedNodes.test.ts` |
+| Shared node routing, guest analysis and A2A approval flow | verified 2026-12-21, in tests | 25 tests pass in `apps/cloud/test` |
+| Forge approvals, storage paging and error mapping | verified 2026-12-21, in tests | 9 tests pass in `apps/forge/test` |
 | Signed, single-use approvals checked on the edge | planned | Roadmap |
 | Per-installation bridge secrets | planned | Roadmap |
-| Expanded automated tests for relay, A2A, Forge and UI, plus CI | planned | Roadmap |
+| Automated tests for the Custom UI | planned | Roadmap |
 
 Planned roadmap:
 
 1. **Cryptographic single-use approvals on the edge:** signed approval tokens bound to the exact action, content hash, target node and approver.
 2. **Hash-bound model patches:** persist and apply the exact unified diff reviewed by the operator rather than regenerating at execution time.
 3. **Per-installation relay credentials:** separate signing secrets per Atlassian installation.
-4. **Expanded automated test suite & CI:** extend coverage beyond the existing 25 tests (`edge-api`: 17, `node-agent`: 2, `sharedNodes.test.ts`: 6) to A2A, Forge resolvers and Custom UI.
+4. **Custom UI tests:** component and browser tests, next to the existing 57 tests (`edge-api`: 20, `node-agent`: 3, `cloud`: 25, `forge`: 9).
 5. **Atlassian Marketplace publishing:** promote from private Forge app distribution to a public Marketplace listing.
 
 ---
@@ -274,9 +280,9 @@ git diff --cached -U0 | grep -nE 'PRIVATE KEY|ADESK_[A-Z_]*(SECRET|TOKEN)=[^[:sp
 | Change | Edit | Check |
 |---|---|---|
 | Atlassian modules, scopes, egress | `apps/forge/manifest.yml` | `npm --prefix apps/forge run lint` |
-| Forge backend | `apps/forge/src/*.ts` | `npm --prefix apps/forge run typecheck` |
+| Forge backend | `apps/forge/src/*.ts` | `npm --prefix apps/forge run typecheck` and `npm --prefix apps/forge test` |
 | Custom UI | `apps/forge/static/desk-ui/src` | `npm --prefix apps/forge/static/desk-ui run typecheck` |
-| Relay and A2A | `apps/cloud/src` | `npm --workspace=@adesk/cloud run typecheck` |
+| Relay and A2A | `apps/cloud/src` | `npm --workspace=@adesk/cloud run typecheck` and `npm --workspace=@adesk/cloud test` (Node.js 22.19 or later) |
 | Shared types | `packages/shared/src/index.ts` | `npm --workspace=@adesk/shared run typecheck` |
 | Edge service | `apps/edge-api/app` | `python -m pytest tests -q`, run inside `apps/edge-api` |
 | Node agent | `apps/node-agent/adesk_agent.py` | `python -m pytest tests -q`, run inside `apps/node-agent` |
@@ -330,7 +336,7 @@ This file intentionally contains no install, deployment or setup tutorial.
 
 1. `curl -s <ADESK_RELAY_URL>/health` returns `"service":"adesk-relay"` and `"status":"healthy"`.
 2. `curl -s <ADESK_RELAY_URL>/.well-known/agent.json` returns `"name":"ADesk EdgeOps"`.
-3. `python -m pytest tests -q` reports 17 passed inside `apps/edge-api` and 2 passed inside `apps/node-agent`.
+3. `python -m pytest tests -q` reports 20 passed inside `apps/edge-api` and 3 passed inside `apps/node-agent`.
 4. The four typecheck commands in section 8 report no errors.
 5. `apps/forge/manifest.yml` declares 11 `action` entries, 4 `trigger` entries, 1 `rovo:agent`, 1 `rovo:agentConnector` and 1 `rovo:mcp` with 10 tools.
 

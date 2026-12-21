@@ -54,9 +54,7 @@ function resolveSiteId(payload: RovoPayload, contextArg: unknown): string {
   const ctx = (contextArg ?? {}) as ForgeInvokeContext;
   const payloadCtx = payload.context ?? {};
 
-  const direct =
-    (ctx.cloudId ?? "").trim() ||
-    (payloadCtx.cloudId ?? "").trim();
+  const direct = (ctx.cloudId ?? "").trim();
   if (direct) return direct;
 
   if (ctx.installContext?.trim()) {
@@ -84,10 +82,11 @@ function resolveSiteId(payload: RovoPayload, contextArg: unknown): string {
     const fromAri = extractUuid(runtime.contextAri ?? "");
     if (fromAri) return fromAri;
   } catch {
-    // fail closed below
+    // continue to the payload
   }
 
-  return "";
+  // Last, because the platform's own context outranks anything inside the action input.
+  return (payloadCtx.cloudId ?? "").trim();
 }
 
 function getIdentity(payload: RovoPayload, contextArg: unknown): { siteId: string; actor: string } {
@@ -242,6 +241,17 @@ export async function runReadonlyDiagnosticAction(payload: RovoPayload, context:
   });
 }
 
+/** Types the edge node can run after an approval; anything else would only fail later. */
+const APPROVAL_ACTION_TYPES = new Set([
+  "shell",
+  "patch",
+  "deploy",
+  "recover_kiosk",
+  "firmware_ota",
+  "firmware_codegen",
+  "firmware_rollback",
+]);
+
 export async function requestNodeApprovalAction(payload: RovoPayload, context: unknown) {
   const { siteId, actor } = getIdentity(payload, context);
   if (!payload.nodeId || !payload.command || !payload.summary) {
@@ -251,12 +261,16 @@ export async function requestNodeApprovalAction(payload: RovoPayload, context: u
   if (!resolved.nodeId) {
     return { ok: false, error: resolved.error };
   }
+  const actionType = (payload.actionType ?? "shell").trim() || "shell";
+  if (!APPROVAL_ACTION_TYPES.has(actionType)) {
+    return { ok: false, error: `actionType must be one of: ${[...APPROVAL_ACTION_TYPES].join(", ")}.` };
+  }
   const issueKey = payload.issueKey ?? payload.context?.jira?.issueKey ?? null;
   const approval = await createApprovalStore({
     siteId,
     nodeId: resolved.nodeId,
     issueKey,
-    actionType: payload.actionType ?? "shell",
+    actionType,
     command: payload.command,
     summary: payload.summary,
     requestedBy: actor,
@@ -378,7 +392,6 @@ export async function assignJiraIssueAction(payload: RovoPayload, context: unkno
     return { ok: false, error: "Failed to assign Jira issue." };
   }
 
-  const transitionedToInProgress = false;
   const comment = `ADesk Triage assigned ${issueKey} to ${assignee.displayName} (remaining in To Do until work starts).${
     reason ? ` Reason: ${reason}` : ""
   }`;
@@ -394,7 +407,6 @@ export async function assignJiraIssueAction(payload: RovoPayload, context: unkno
     detail: {
       assigned_to: assignee.displayName,
       account_id: assignee.accountId,
-      transitioned_to_in_progress: transitionedToInProgress,
       reason: reason || null,
     },
   });
@@ -404,6 +416,6 @@ export async function assignJiraIssueAction(payload: RovoPayload, context: unkno
     issueKey,
     assignedTo: assignee.displayName,
     accountId: assignee.accountId,
-    transitionedToInProgress,
+    statusChanged: false,
   };
 }

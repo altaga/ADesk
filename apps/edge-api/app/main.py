@@ -44,6 +44,11 @@ async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
         capture_integrity_baseline_if_missing(cfg.workspace_root)
     except Exception:
         pass
+    try:
+        start_kiosk(cfg.workspace_root, mode="nominal")
+    except Exception:
+        # The API must still boot if the kiosk process cannot start; its status route reports it.
+        pass
     start_watchdog(cfg.workspace_root, cfg.node_name)
     try:
         yield
@@ -196,16 +201,6 @@ def actions_execute(
 
 class KioskFaultRequest(BaseModel):
     mode: str = Field(pattern="^(service_stopped|bad_config|connectivity)$")
-
-
-@app.on_event("startup")
-def _ensure_kiosk_running() -> None:
-    try:
-        config = load_config()
-        start_kiosk(config.workspace_root, mode="nominal")
-    except Exception:
-        # Edge API must still boot even if kiosk spawn fails.
-        pass
 
 
 @app.get("/api/demo/kiosk/status")
