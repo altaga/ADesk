@@ -336,7 +336,7 @@ The live endpoints and Jira records below were verified on **19 and 20 December 
 | EdgeOps `/.well-known/agent.json` *(private form link)* | `200`, agent `ADesk EdgeOps`, skill `edge-diagnose` |
 | Edge API tests in [`apps/edge-api/tests`](./apps/edge-api/tests) | 20 passed |
 | Node agent tests in [`apps/node-agent/tests`](./apps/node-agent/tests) | 3 passed |
-| Relay and A2A tests in [`apps/cloud/test`](./apps/cloud/test), against the real Worker in a local `workerd` | 25 passed |
+| Relay and A2A tests in [`apps/cloud/test`](./apps/cloud/test), against the real Worker in a local `workerd` | 26 passed |
 | Forge backend tests in [`apps/forge/test`](./apps/forge/test) | 11 passed |
 | `tsc --noEmit` in `shared`, `cloud`, `forge` and `desk-ui` | No errors |
 | Jira records on our development site | ADESK-17 opened and closed by ADesk, ADESK-15 opened by ADesk, both on 19 December 2026 |

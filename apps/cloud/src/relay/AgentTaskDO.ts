@@ -532,7 +532,10 @@ export class AgentTaskDO implements DurableObject {
           },
         },
       );
-      if (!resp.ok) return null;
+      if (!resp.ok) {
+        logJiraFailure("read_issue", resp.status);
+        return null;
+      }
       const data = (await resp.json()) as {
         fields?: {
           summary?: string;
@@ -569,7 +572,10 @@ export class AgentTaskDO implements DurableObject {
           },
         },
       );
-      if (!trResp.ok) return false;
+      if (!trResp.ok) {
+        logJiraFailure("list_transitions", trResp.status);
+        return false;
+      }
       const trData = (await trResp.json()) as {
         transitions?: Array<{
           id?: string;
@@ -599,6 +605,7 @@ export class AgentTaskDO implements DurableObject {
           body: JSON.stringify({ transition: { id: match.id } }),
         },
       );
+      if (!doTr.ok) logJiraFailure("transition_issue", doTr.status);
       return doTr.ok;
     } catch {
       return false;
@@ -612,7 +619,7 @@ export class AgentTaskDO implements DurableObject {
     text: string,
   ): Promise<void> {
     if (!text) return;
-    await fetch(`${apiBaseUrl}/rest/api/3/issue/${encodeURIComponent(issueKey)}/comment`, {
+    const resp = await fetch(`${apiBaseUrl}/rest/api/3/issue/${encodeURIComponent(issueKey)}/comment`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -622,7 +629,13 @@ export class AgentTaskDO implements DurableObject {
         body: markdownToAdf(`**ADesk EdgeOps**\n\n${text}`),
       }),
     });
+    if (!resp.ok) logJiraFailure("comment", resp.status);
   }
+}
+
+/** Jira updates are best effort, but a refused one must be visible. Never logs tokens or content. */
+function logJiraFailure(operation: string, status: number): void {
+  console.log(JSON.stringify({ level: "warn", msg: "jira_call_failed", operation, status }));
 }
 
 export type ReplyDecision = "approve" | "reject" | "unclear";

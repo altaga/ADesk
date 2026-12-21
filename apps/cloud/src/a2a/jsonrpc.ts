@@ -196,6 +196,7 @@ export async function handleJsonRpc(
       method: body.method,
       cloudId: claims.cloudId ?? null,
       hasUserToken: Boolean(userToken),
+      hasIssueKey: Boolean(extractIssueKey(asRecord(body.params) ?? {})),
     }),
   );
 

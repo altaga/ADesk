@@ -57,15 +57,20 @@ function normalizeClaims(payload: JWTPayload): FitClaims {
     (typeof asRecord(app?.installation)?.id === "string" &&
       (asRecord(app?.installation)?.id as string)) ||
     null;
-  const apiBaseUrl =
+  // Atlassian is replacing `apiBaseUrl` with `tenantApiBaseUrl`, so accept either.
+  const claimedBaseUrl =
     (typeof app?.apiBaseUrl === "string" && app.apiBaseUrl) ||
     (typeof app?.apiBaseURL === "string" && app.apiBaseURL) ||
+    (typeof app?.tenantApiBaseUrl === "string" && app.tenantApiBaseUrl) ||
     null;
   const cloudId =
     (typeof context?.cloudId === "string" && context.cloudId) ||
     (typeof payload.cloudId === "string" && payload.cloudId) ||
-    cloudIdFromApiBaseUrl(apiBaseUrl) ||
+    cloudIdFromApiBaseUrl(claimedBaseUrl) ||
     null;
+  const apiBaseUrl =
+    claimedBaseUrl?.replace(/\/+$/, "") ??
+    (cloudId ? `https://api.atlassian.com/ex/jira/${encodeURIComponent(cloudId)}` : null);
   const principal =
     (typeof payload.principal === "string" && payload.principal) ||
     (typeof payload.sub === "string" && payload.sub) ||

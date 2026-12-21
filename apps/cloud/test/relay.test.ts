@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
 import {
+  APP_ARI,
   BRIDGE_SECRET,
   evaluationNode,
   JUDGE_SITE,
@@ -118,6 +119,17 @@ describe("a site that never paired a node", () => {
     const rejected = await relay.a2a(JUDGE_SITE, "SendMessage", say("reject", id));
     assert.equal(rejected.result.task.status.state, "TASK_STATE_REJECTED");
     assert.equal(seen.filter((request) => request.path === "/api/agent/execute-decision").length, before);
+  });
+
+  test("Jira is updated when the token names no API base URL", async () => {
+    const APP = { app: { id: APP_ARI, installationId: `install-${JUDGE_SITE}` } };
+    const before = relay.jiraCalls.length;
+    const sent = await relay.a2a(JUDGE_SITE, "SendMessage", say("Diagnose this"), APP);
+    await settled(relay, JUDGE_SITE, sent.result.task.id);
+    for (let i = 0; i < 50 && !relay.jiraCalls.slice(before).some((c) => c.path.endsWith("/comment")); i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    assert.ok(relay.jiraCalls.slice(before).some((c) => c.path.endsWith("/comment")));
   });
 });
 
