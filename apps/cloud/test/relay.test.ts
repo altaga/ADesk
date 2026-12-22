@@ -105,10 +105,15 @@ describe("a site that never paired a node", () => {
     assert.equal(runs.length, 1);
     assert.deepEqual(JSON.parse(runs[0].body), { action_type: "recover_kiosk", approved: true, approval_id: id });
     // Jira is updated right after the task settles.
-    const moves = () => relay.jiraCalls.filter((c) => c.method === "POST" && c.path.endsWith("/transitions"));
-    for (let i = 0; i < 50 && moves().length < 2; i += 1) await new Promise((resolve) => setTimeout(resolve, 100));
-    assert.equal(JSON.parse(moves().at(-1)!.body).transition.id, "31");
-    assert.ok(relay.jiraCalls.filter((c) => c.path.endsWith("/comment")).length >= 2);
+    const lastMove = () => {
+      const moves = relay.jiraCalls.filter((c) => c.method === "POST" && c.path.endsWith("/transitions"));
+      return moves.length ? JSON.parse(moves.at(-1)!.body).transition.id : null;
+    };
+    const commented = () => relay.jiraCalls.filter((c) => c.path.endsWith("/comment")).length;
+    // Starting and resuming can both move it to In Progress, so wait for Done itself.
+    for (let i = 0; i < 50 && (lastMove() !== "31" || commented() < 2); i += 1) await new Promise((resolve) => setTimeout(resolve, 100));
+    assert.equal(lastMove(), "31");
+    assert.ok(commented() >= 2);
   });
 
   test("a rejection ends the task and runs nothing", async () => {
