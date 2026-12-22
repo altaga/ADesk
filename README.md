@@ -19,8 +19,9 @@ Humans: this README. AI agents: read [AGENTS.md](./AGENTS.md).
 - **EVERY ATLASSIAN MODULE:** [apps/forge/manifest.yml](./apps/forge/manifest.yml)
 - **ARCHITECTURE:** [How it works](#4-how-it-works)
 - **CODE MAP:** [Repository map](#17-code-map)
+- **JUDGES, START HERE:** [Step-by-step guide with pictures](./docs/judge-guide.md), from the installation to the Rovo agents
 - **JUDGES, TRY IT:** [Ten-minute walkthrough on your own Jira site, no hardware needed](#try-it-on-your-own-site)
-- **JUDGES, JUMP TO YOUR AWARD:** [Rovo agent and MCP mapping](#16-for-codegeist-judges), or follow the [guide with pictures](./docs/judge-guide.md)
+- **JUDGES, JUMP TO YOUR AWARD:** [Rovo agent and MCP mapping](#16-for-codegeist-judges)
 - **VERIFY EVERY CLAIM:** [Evidence table](#15-evidence-you-can-check)
 - **FOR AI AGENTS:** [AGENTS.md](./AGENTS.md)
 

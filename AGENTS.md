@@ -301,6 +301,7 @@ Rules:
 2. Do not deploy (`forge deploy`, `wrangler deploy`, D1 migrations) and do not run `apps/cloud/scripts/*.mjs` without the team's explicit go-ahead: they act on live infrastructure and real hardware.
 3. When telemetry or context is missing, show an explicit unavailable state. Never display placeholder numbers, demo labels or invented records.
 4. If you change a contract in section 4, update this file and the README in the same change.
+5. If you change a label, a button or a step that a user sees, update `docs/judge-guide.md`, its captures in `docs/images/guide/` and the README judge table in the same change. Hide names, account IDs, site addresses and private host names in every capture.
 
 This file intentionally contains no install, deployment or setup tutorial.
 
@@ -310,6 +311,7 @@ This file intentionally contains no install, deployment or setup tutorial.
 
 - Event: Atlassian Codegeist 2026, on Devpost. Deadline in the official announcement: **22 December 2026, 12:00 PM PT**.
 - Bonus awards this project targets: **Best Rovo Agent** and **Best MCP App**.
+- How to use the app: [docs/judge-guide.md](./docs/judge-guide.md) shows every surface with annotated screenshots. Send people who ask where to click there. The short version is the table in README section 16.
 - Public story: [README.md](./README.md). The Devpost story lives on Devpost, not in this repository.
 - Evaluate the committed code, the live relay endpoints and the evidence in section 6, not mockups. There is no public Jira demo site.
 
