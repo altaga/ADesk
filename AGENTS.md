@@ -245,6 +245,7 @@ A `run` proposal that only starts or restarts the kiosk through `systemctl` or `
 | Shared node routing, guest analysis and A2A approval flow | verified 2026-12-21, in tests | 27 tests pass in `apps/cloud/test` |
 | EdgeOps from Jira: assignment, diagnosis, In Progress, `approve` in the session, kiosk recovery, result comment, Done | verified 2026-12-21 | Work item ADESK-19 on the private development site. Not yet run from a guest site that has Rovo; the guest path is covered in tests |
 | Install from the shared link on a new Jira site, triage comment, diagnosis, approval and recovery | verified 2026-12-21 | Private test site: work items KAN-4 and KAN-5 closed after one approval each. EdgeOps and Rovo chat were not available on that site |
+| ADesk Edge MCP tools used by an agent built in Rovo Studio | verified 2026-12-22 | Private development site. The picker offers the 10 `rovo:mcp` tools; `list-nodes` and `get-node-telemetry` returned live data that matched a direct reading of the node. Not yet run from an external MCP client |
 | Forge approvals, storage paging and error mapping | verified 2026-12-21, in tests | 12 tests pass in `apps/forge/test` |
 | Signed, single-use approvals checked on the edge | planned | Roadmap |
 | Per-installation bridge secrets | planned | Roadmap |

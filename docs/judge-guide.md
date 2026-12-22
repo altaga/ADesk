@@ -15,6 +15,7 @@ You need a Jira Cloud site where you can install apps, and the installation link
 | [7. See the fleet and the audit log](#7-see-the-fleet-and-the-audit-log) | No | 1 minute |
 | [8. Assign the work to ADesk EdgeOps](#8-assign-the-work-to-adesk-edgeops) | Yes | 3 minutes |
 | [9. Talk to ADesk Triage in Rovo](#9-talk-to-adesk-triage-in-rovo) | Yes | 1 minute |
+| [10. Use the MCP tools in your own Rovo agent](#10-use-the-mcp-tools-in-your-own-rovo-agent) | Yes | 3 minutes |
 
 If you only have five minutes, do parts 1 to 4.
 
@@ -183,7 +184,7 @@ This page has everything for the whole site. After you select a section, scroll 
 
 ## 8. Assign the work to ADesk EdgeOps
 
-*Needs Rovo.* ADesk EdgeOps is a remote agent that takes a Jira work item, diagnoses it and waits for your answer. The pictures in parts 8 and 9 come from our development site, which has Rovo.
+*Needs Rovo.* ADesk EdgeOps is a remote agent that takes a Jira work item, diagnoses it and waits for your answer. The pictures in parts 8 to 10 come from our development site, which has Rovo.
 
 First, prepare a fault: create a new work item (part 2), open the panel (part 3) and select **Inject Fault**.
 
@@ -226,6 +227,28 @@ Show the live telemetry of adesk-shared-node
 The answer comes from the node, through the ADesk actions:
 
 <p align="center"><img src="./images/guide/34-triage-answer.jpg" alt="Table with status, uptime, CPU, memory and disk of the shared node" width="420"></p>
+
+---
+
+## 10. Use the MCP tools in your own Rovo agent
+
+*Needs Rovo.* ADesk Edge MCP offers its 10 tools to any agent that you build in Rovo Studio.
+
+1. Select **Ask Rovo**, open the agent list and select **Create agent**, then **Start from blank**.
+2. Select **Add tools**. Under **Connected apps**, choose **ADesk**. These are the ADesk tools:
+
+<p align="center"><img src="./images/guide/35-mcp-tools.jpg" alt="Rovo Studio tool picker with ADesk selected under Connected apps and its tools listed" width="640"></p>
+
+3. Select **List Edge Nodes** and **Get Node Telemetry**, then **Add**. Both only read.
+4. Select **Test**. You do not need to publish the agent. Write this and send it:
+
+```
+List the edge nodes, then get the live telemetry of adesk-shared-node
+```
+
+The agent calls both tools and answers with the live state of the node:
+
+<p align="center"><img src="./images/guide/36-mcp-answer.jpg" alt="Answer with the uptime, memory, disk and collection time of adesk-shared-node" width="420"></p>
 
 ---
 

@@ -203,7 +203,7 @@ ADesk Triage and **ADesk Edge MCP** (`rovo:mcp`) share one set of Forge actions.
 
 **Using the MCP server.** All 10 actions are exposed as tools through `rovo:mcp`, so other agents can reuse them:
 
-- **In Rovo:** create an agent in Rovo Studio and add the ADesk tools to it.
+- **In Rovo:** create an agent in Rovo Studio and add the ADesk tools to it. We ran this on 22 December 2026: a new agent with only two of the tools listed the nodes and returned the live telemetry of the test server. [See the steps](./docs/judge-guide.md#10-use-the-mcp-tools-in-your-own-rovo-agent).
 - **In an external MCP client:** Atlassian keeps this access off by default. A site admin turns it on with **Enable tools** in the ADesk details under **Connected apps**, then each user signs in and approves access. Atlassian documents the endpoint and the steps in its [`rovo:mcp` tutorial](https://developer.atlassian.com/platform/forge/build-a-hello-world-rovo-mcp/).
 
 None of these tools flashes a device. A change to a node goes to the approval queue for a person.
@@ -349,6 +349,7 @@ The live endpoints and Jira records below were verified on **19 and 20 December 
 | Relay and A2A tests in [`apps/cloud/test`](./apps/cloud/test), against the real Worker in a local `workerd` | 27 passed |
 | Forge backend tests in [`apps/forge/test`](./apps/forge/test) | 12 passed |
 | `tsc --noEmit` in `shared`, `cloud`, `forge` and `desk-ui` | No errors |
+| MCP tools in an agent built in Rovo Studio, 22 December 2026 | The 10 tools are offered. `list-nodes` and `get-node-telemetry` returned live data that matched a direct reading of the node |
 | Jira records on our development site | ADESK-17 opened and closed by ADesk, ADESK-15 opened by ADesk, both on 19 December 2026 |
 
 The edge tests cover authentication, path safety, the approval gate, fenced tools, the cloud-only code generator, the patch guards, the OTA guards, forensics, last-healthy restores and the watchdog's boot grace. The agent tests cover the loopback-only and path-allowlist rules. The relay tests walk the path of a site that never paired a node: it sees only the shared node, gets a diagnosis, approves once through A2A and sees the work item reach Done, while private nodes, firmware routes, replays and foreign tokens are refused.
