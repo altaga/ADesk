@@ -199,6 +199,13 @@ ADesk Triage and **ADesk Edge MCP** (`rovo:mcp`) share one set of Forge actions.
 | Atlassian context | `get-connected-context`, `get-teamwork-graph` | GET |
 | Act | `request-node-approval`, `assign-jira-issue` | CREATE, UPDATE |
 
+**Using the MCP server.** All 10 actions are exposed as tools through `rovo:mcp`, so other agents can reuse them:
+
+- **In Rovo:** create an agent in Rovo Studio and add the ADesk tools to it.
+- **In an external MCP client:** Atlassian keeps this access off by default. A site admin turns it on with **Enable tools** in the ADesk details under **Connected apps**, then each user signs in and approves access. Atlassian documents the endpoint and the steps in its [`rovo:mcp` tutorial](https://developer.atlassian.com/platform/forge/build-a-hello-world-rovo-mcp/).
+
+None of these tools flashes a device. A change to a node goes to the approval queue for a person.
+
 `get-teamwork-graph` needs a precise description. It builds a relationship graph inside the app from the Jira work item (its people and linked work items) and the matching Confluence runbooks, and it confirms the site through the Atlassian GraphQL gateway. It does not call a separate Teamwork Graph API.
 
 <p align="center">
@@ -361,6 +368,18 @@ On mobile, the same physical USB intrusion delivers push alerts straight from Ji
 
 ## 16. For Codegeist judges
 
+### Why ADesk belongs in Atlassian
+
+| Atlassian capability | What it does in ADesk |
+|---|---|
+| **Forge** | Hosts the app, its storage, the triggers and the signed incident intake |
+| **Jira** | Holds the life of each incident: one work item per device and fault, its owner, comments and status |
+| **Jira mobile** | Lets a person answer ADesk EdgeOps and follow the incident from a phone |
+| **Rovo** | Gives operators a conversation with the fleet through ADesk Triage |
+| **Assignable agents** | Let a person assign an incident to ADesk EdgeOps like to a teammate |
+| **MCP** | Offers the 10 edge operations as tools for other agents |
+| **Confluence** | Supplies the runbooks that match an incident |
+
 ### Try it on your own site
 
 **[Open the step-by-step guide with pictures](./docs/judge-guide.md).** It marks every button to select, from the installation to the Rovo agents. This table is the short version.
@@ -421,6 +440,8 @@ The two agents, on a Jira site with Rovo:
     <td align="center" valign="top"><img src="./docs/images/judge-rovo-triage.png" alt="Rovo chat answer from ADesk Triage with the live state of the shared evaluation node" width="400"><br><sub><strong>Step 8.</strong> ADesk Triage answers with the live state of the shared node</sub></td>
   </tr>
 </table>
+
+**What is real on the shared node.** **Inject Fault** stops a running process, and an approval starts it again. The telemetry, command output and process state come from that node when you ask for them. To reset the node when the process is stopped, select **Recover** in the panel. The firmware and USB incidents need the physical device, so they are shown in the photos, captures and Jira records of [section 2](#2-what-is-actually-running) and [section 7](#7-the-repair-diff-first-then-one-answer).
 
 The shared node has no device attached, so firmware patches and OTA are refused there and run only on nodes paired with your own site. To pair one in Docker, open **ADesk Fleet & Approvals**, select **Pair New Board** and run the command it shows.
 
