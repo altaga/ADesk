@@ -11,7 +11,7 @@ This page describes how the parts of ADesk fit together. For diagrams and photos
 | **Edge node** | [`apps/edge-api`](../apps/edge-api), [`apps/node-agent`](../apps/node-agent) | On an NVIDIA Jetson: telemetry, guarded commands, firmware analysis, patch, build and OTA, watchdog, USB monitor and forensics |
 | **Device** | [`firmware/m5core`](../firmware/m5core) | M5Stack Core2 locker controller: servo lock, signed health endpoint, OTA receiver and status LEDs |
 
-A node can also run in Docker with [`apps/node-emu`](../apps/node-emu). The shared evaluation node is a Linux container with the same edge services and no device attached.
+Judges use `adesk-shared-node`, the shared evaluation node: a test server that the team hosts, already connected to every site that installs ADesk. It is a Linux container built from [`apps/node-emu/evaluation`](../apps/node-emu/evaluation), with the same edge services as the Jetson and no device attached. Judges install nothing on their side. A team can also run its own private node in Docker with [`apps/node-emu`](../apps/node-emu).
 
 ## 2. Message flows
 

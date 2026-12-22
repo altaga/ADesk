@@ -2,7 +2,7 @@
 
 This guide shows where to click to use every part of ADesk on your own Jira site. The orange numbers in each picture match the numbers in the text.
 
-You need a Jira Cloud site where you can install apps, and the installation link from the submission form. You do not need hardware: your site uses the **shared evaluation node**, a Linux container that is always on.
+You need a Jira Cloud site where you can install apps, and the installation link from the submission form. You do not need hardware, and **you do not need to install Docker or a server**. ADesk comes connected to a test server that our team hosts and keeps on. In the app it is called `adesk-shared-node`, the **shared evaluation node**.
 
 | Part | Needs Rovo | Time |
 |---|---|---|

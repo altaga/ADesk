@@ -86,6 +86,8 @@ Devices fail where nobody is watching, they can be tampered with through a free 
 | **51%** of malware designed to spread via USB, up from 9% in 2019 | Honeywell, *2024 USB Threat Report* [[2]](#18-references) | An edge box in a store or a plant has open USB ports |
 | **300,000+** Atlassian customers | Atlassian [[3]](#18-references) | The teams that own these incidents already work in Jira |
 
+**Who it is for.** ADesk is for teams that keep physical devices running in many places: self-service kiosks, payment terminals, vending machines, lockers, industrial equipment and venue hardware. The device we run it on today is a paid locker. It is entered in **Apps for Specialized Industries**.
+
 An alert can tell a team that something broke. It cannot read the firmware, propose a change, wait for the person who owns that change, flash it and show that the device recovered. **ADesk closes that loop inside Jira.**
 
 ## 4. How it works
@@ -384,7 +386,15 @@ On mobile, the same physical USB intrusion delivers push alerts straight from Ji
 
 **[Open the step-by-step guide with pictures](./docs/judge-guide.md).** It marks every button to select, from the installation to the Rovo agents. This table is the short version.
 
-You need a Jira Cloud site where you can install apps, and the installation link from the submission form. You do not need hardware: every site can use one **shared evaluation node**, a hardened Linux container that runs the same `edge-api` and `node-agent` as our Jetson.
+You need a Jira Cloud site where you can install apps, and the installation link from the submission form. You do not need hardware or Docker.
+
+**The test server is already running.** Judges do not install Docker, a server or a device. ADesk comes connected to a test server that our team hosts, `adesk-shared-node`, and it appears in the panel as soon as you install the app.
+
+| Machine | What it is | Who uses it |
+|---|---|---|
+| **`adesk-shared-node`** | The judges' test server: a Linux container that our team hosts and keeps on. It runs the same `edge-api` and `node-agent` as our Jetson | Every judge, with no setup |
+| **NVIDIA Jetson and M5Stack Core2** | The physical hardware on our bench | Our team. It is the hardware in the photos, captures and firmware repairs |
+| **Your own node** | Optional. A Docker container on your own computer, paired with your site | Anyone who wants a private node |
 
 | Step | Do this | You should see |
 |---|---|---|
@@ -441,9 +451,11 @@ The two agents, on a Jira site with Rovo:
   </tr>
 </table>
 
-**What is real on the shared node.** **Inject Fault** stops a running process, and an approval starts it again. The telemetry, command output and process state come from that node when you ask for them. To reset the node when the process is stopped, select **Recover** in the panel. The firmware and USB incidents need the physical device, so they are shown in the photos, captures and Jira records of [section 2](#2-what-is-actually-running) and [section 7](#7-the-repair-diff-first-then-one-answer).
+**What is real on the test server.** **Inject Fault** stops a running process, and an approval starts it again. The telemetry, command output and process state come from that node when you ask for them. To reset the node when the process is stopped, select **Recover** in the panel. The firmware and USB incidents need the physical device, so they are shown in the photos, captures and Jira records of [section 2](#2-what-is-actually-running) and [section 7](#7-the-repair-diff-first-then-one-answer).
 
-The shared node has no device attached, so firmware patches and OTA are refused there and run only on nodes paired with your own site. To pair one in Docker, open **ADesk Fleet & Approvals**, select **Pair New Board** and run the command it shows.
+The test server has no device attached, so firmware patches and OTA are refused there and run only on nodes paired with your own site.
+
+*Optional, not needed for judging:* to run a private node in Docker on your own computer, open **ADesk Fleet & Approvals**, select **Pair New Board** and run the command it shows.
 
 ### Bonus awards
 
@@ -474,7 +486,7 @@ The relay stays thin on purpose: it routes traffic, pairs nodes and hosts A2A ta
 |---|---|
 | [`apps/edge-api`](./apps/edge-api) | FastAPI service: telemetry, guarded actions, firmware analysis, build and OTA, watchdog, USB monitor, forensics |
 | [`apps/node-agent`](./apps/node-agent) | Outbound WebSocket agent and loopback proxy |
-| [`apps/node-emu`](./apps/node-emu) | Docker image of an edge node, for work without hardware |
+| [`apps/node-emu`](./apps/node-emu) | Docker images of an edge node. [`evaluation`](./apps/node-emu/evaluation) builds the test server that judges use; the other one is an optional private node |
 | [`firmware/m5core`](./firmware/m5core) | M5Stack Core2 locker firmware, built with PlatformIO |
 
 For the contracts, invariants and evidence behind every claim in this README, read [AGENTS.md](./AGENTS.md).

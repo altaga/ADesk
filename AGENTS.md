@@ -40,7 +40,7 @@ Read this file first. Then read [`apps/forge/manifest.yml`](./apps/forge/manifes
 | [`apps/forge/test/`](./apps/forge/test) | 12 tests of the Forge backend with the platform packages replaced |
 | [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) | CI: type checks, all test suites and the UI build |
 | [`apps/node-agent/`](./apps/node-agent) | Outbound agent `adesk_agent.py`, systemd unit, 3 pytest tests |
-| [`apps/node-emu/`](./apps/node-emu) | Docker edge node with a sample workspace; binds `edge-api` to `127.0.0.1` |
+| [`apps/node-emu/`](./apps/node-emu) | Docker edge nodes with a sample workspace; `edge-api` binds to `127.0.0.1`. `evaluation/` builds `adesk-shared-node`, the test server that the team hosts for judges, who install nothing. The root image is an optional private node |
 | [`firmware/m5core/`](./firmware/m5core) | M5Stack Core2 locker firmware (PlatformIO). `include/secrets.h` is gitignored. |
 | [`packages/shared/`](./packages/shared) | Shared TypeScript contracts |
 | [`scripts/`](./scripts) | Node onboarding helpers (PowerShell and Bash) |
