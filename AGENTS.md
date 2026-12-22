@@ -37,13 +37,14 @@ Read this file first. Then read [`apps/forge/manifest.yml`](./apps/forge/manifes
 | [`apps/edge-api/app/`](./apps/edge-api/app) | FastAPI edge service (routes in section 4.5) |
 | [`apps/edge-api/tests/`](./apps/edge-api/tests) | 20 pytest tests |
 | [`apps/cloud/test/`](./apps/cloud/test) | 27 tests: the real Worker in Miniflare, A2A, shared nodes, relay analysis |
-| [`apps/forge/test/`](./apps/forge/test) | 11 tests of the Forge backend with the platform packages replaced |
+| [`apps/forge/test/`](./apps/forge/test) | 12 tests of the Forge backend with the platform packages replaced |
 | [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) | CI: type checks, all test suites and the UI build |
 | [`apps/node-agent/`](./apps/node-agent) | Outbound agent `adesk_agent.py`, systemd unit, 3 pytest tests |
 | [`apps/node-emu/`](./apps/node-emu) | Docker edge node with a sample workspace; binds `edge-api` to `127.0.0.1` |
 | [`firmware/m5core/`](./firmware/m5core) | M5Stack Core2 locker firmware (PlatformIO). `include/secrets.h` is gitignored. |
 | [`packages/shared/`](./packages/shared) | Shared TypeScript contracts |
 | [`scripts/`](./scripts) | Node onboarding helpers (PowerShell and Bash) |
+| [`docs/judge-guide.md`](./docs/judge-guide.md) | Step-by-step guide with annotated screenshots for judges |
 | [`docs/brand/`](./docs/brand) | Logos and agent icons used by the README |
 
 Hosted pieces: the relay URL and Forge app installation link are private deployment configuration shared only through the hackathon submission form.
@@ -196,12 +197,14 @@ D1 tables in use: `nodes`, `pairing_codes`, `used_nonces`, `jira_installations`.
 | Tier | Model | Auto rule (first match wins) |
 |---|---|---|
 | `cloud_heavy` | `@cf/meta/llama-3.3-70b-instruct-fp8-fast` | Firmware, code, diagnosis or runbook keywords, or more than 600 characters |
+| `local_deep` | Local Ollama model | Inspection keywords (logs, status, telemetry, files, git, docker, service). Without a local model these turns use `cloud_heavy` |
 | `cloud_fast` | `@cf/meta/llama-3.1-8b-instruct-fast` | The node has no local Ollama model |
-| `local_deep` | Local Ollama model | Inspection keywords (logs, status, telemetry, files, git, docker, service) |
 | `local_fast` | Local Ollama model | 80 characters or less |
 | `cloud_fast` | `@cf/meta/llama-3.1-8b-instruct-fast` | Everything else |
 
 The relay caps message content at 32,000 characters on `cloud_heavy` and 3,000 on `cloud_fast`, and the system prompt at 12,000 and 6,000. Replies are limited to 6,144 and 1,024 tokens; a caller can ask for fewer with `max_tokens`. The desk asks for 900, because Forge stops a resolver at 25 seconds.
+
+When a cloud reply asks for checks, the node runs them and the model answers a second time from the real output; the first reply is never shown. If the second call fails or would start after 13 seconds, the desk says so and shows the raw output.
 
 A `run` proposal that only starts or restarts the kiosk through `systemctl` or `service`, or only names the action (`Recover Kiosk`), is queued as `recover_kiosk`, and a proposal that already waits on the same work item is not queued twice (`resolver.ts`).
 
@@ -242,7 +245,7 @@ A `run` proposal that only starts or restarts the kiosk through `systemctl` or `
 | Shared node routing, guest analysis and A2A approval flow | verified 2026-12-21, in tests | 27 tests pass in `apps/cloud/test` |
 | EdgeOps from Jira: assignment, diagnosis, In Progress, `approve` in the session, kiosk recovery, result comment, Done | verified 2026-12-21 | Work item ADESK-19 on the private development site. Not yet run from a guest site that has Rovo; the guest path is covered in tests |
 | Install from the shared link on a new Jira site, triage comment, diagnosis, approval and recovery | verified 2026-12-21 | Private test site: work items KAN-4 and KAN-5 closed after one approval each. EdgeOps and Rovo chat were not available on that site |
-| Forge approvals, storage paging and error mapping | verified 2026-12-21, in tests | 11 tests pass in `apps/forge/test` |
+| Forge approvals, storage paging and error mapping | verified 2026-12-21, in tests | 12 tests pass in `apps/forge/test` |
 | Signed, single-use approvals checked on the edge | planned | Roadmap |
 | Per-installation bridge secrets | planned | Roadmap |
 | Automated tests for the Custom UI | planned | Roadmap |
@@ -252,7 +255,7 @@ Planned roadmap:
 1. **Cryptographic single-use approvals on the edge:** signed approval tokens bound to the exact action, content hash, target node and approver.
 2. **Hash-bound model patches:** persist and apply the exact unified diff reviewed by the operator rather than regenerating at execution time.
 3. **Per-installation relay credentials:** separate signing secrets per Atlassian installation.
-4. **Custom UI tests:** component and browser tests, next to the existing 61 tests (`edge-api`: 20, `node-agent`: 3, `cloud`: 27, `forge`: 11).
+4. **Custom UI tests:** component and browser tests, next to the existing 62 tests (`edge-api`: 20, `node-agent`: 3, `cloud`: 27, `forge`: 12).
 5. **Atlassian Marketplace publishing:** promote from private Forge app distribution to a public Marketplace listing.
 
 ---

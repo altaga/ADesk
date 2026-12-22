@@ -87,15 +87,15 @@ function selectAutoTier(
   ) {
     return "cloud_heavy";
   }
-  if (!hasLocalOllama) {
-    return "cloud_fast";
-  }
   if (
     /\b(check|inspect|read|list|logs?|status|telemetry|disk|memory|cpu|gpu|git|files?|workspace|docker|service|diagnostic)\b/i.test(
       cleaned,
     )
   ) {
-    return "local_deep";
+    return hasLocalOllama ? "local_deep" : "cloud_heavy";
+  }
+  if (!hasLocalOllama) {
+    return "cloud_fast";
   }
   if (cleaned.length <= 80) {
     return "local_fast";
@@ -583,6 +583,9 @@ resolver.define("getChatMessages", async (req) => {
   return { ok: true, data: { messages } };
 });
 
+/** A second model call that starts later than this could outlive the 25 s limit of a resolver. */
+const SECOND_REPLY_CUTOFF_MS = 13_000;
+
 async function executeChatPipeline(params: {
   siteId: string;
   actor: string;
@@ -597,6 +600,7 @@ async function executeChatPipeline(params: {
   /** What the operator sees and history keeps, when the model gets a longer instruction. */
   displayMessage?: string;
 }) {
+  const startedAt = Date.now();
   const shownMessage = params.displayMessage ?? params.userMessage;
   let chatId = (params.chatId ?? "").trim();
   if (!chatId) {
@@ -728,31 +732,32 @@ async function executeChatPipeline(params: {
       "Always ground every answer in the observed telemetry, Jira issue details, and Confluence runbooks below. Never invent numbers or placeholders.",
       "Format replies in clean Markdown: short ## headings, bullet lists for findings, **bold** for key metrics, and fenced code only for real command/log output. Avoid walls of prose and avoid decorative ASCII.",
       params.nodeId
-        ? "If you need live workspace or shell checks, emit fenced blocks ```list\n.\n```, ```read\npath\n```, or read-only ```run\ngit status\n```. For mutating actions, emit ```run\n<cmd>\n``` so an HITL approval is queued. Put tool fences before your summary, not inside headings."
+        ? "If you need live workspace or shell checks, emit fenced blocks: ```list\n.\n``` for a folder, ```read\npath\n``` for a file, or ```run\ndf -h\n``` for a read-only command. The node runs them after your reply and you then see the real output, so never write or guess the output of a command or file yourself. The kiosk service state is already in the telemetry below. For mutating actions, emit ```run\n<cmd>\n``` so an HITL approval is queued. Put tool fences before your summary, not inside headings."
         : "No edge node is currently selected.",
       systemContext,
     ]
       .filter(Boolean)
       .join("\n\n");
 
-    const aiResp = await callRelayApi<{
-      content: string;
-      route_tier: string;
-      model: string;
-      latency_ms: number;
-    }>({
-      method: "POST",
-      path: "/api/v1/ai/complete",
-      siteId: params.siteId,
-      actor: params.actor,
-      body: {
-        tier: effectiveTier === "cloud_heavy" ? "cloud_heavy" : "cloud_fast",
-        system: cloudSys,
-        messages: [...priorHistory, { role: "user", content: params.userMessage }],
-        // Forge stops a resolver at 25 s; a longer reply would be lost.
-        max_tokens: 900,
-      },
-    });
+    const turn: Array<{ role: "user" | "assistant"; content: string }> = [
+      ...priorHistory,
+      { role: "user", content: params.userMessage },
+    ];
+    const askCloud = (messages: typeof turn) =>
+      callRelayApi<{ content: string; route_tier: string; model: string; latency_ms: number }>({
+        method: "POST",
+        path: "/api/v1/ai/complete",
+        siteId: params.siteId,
+        actor: params.actor,
+        body: {
+          tier: effectiveTier === "cloud_heavy" ? "cloud_heavy" : "cloud_fast",
+          system: cloudSys,
+          messages,
+          // Forge stops a resolver at 25 s; a longer reply would be lost.
+          max_tokens: 900,
+        },
+      });
+    const aiResp = await askCloud(turn);
 
     if (!aiResp.ok || !aiResp.data?.content) {
       return aiResp;
@@ -784,6 +789,46 @@ async function executeChatPipeline(params: {
         const inner = toolRes.data.data ?? toolRes.data;
         toolSteps = inner.tool_steps ?? [];
         proposedApprovals = inner.proposed_approvals ?? [];
+      }
+
+      // The node reports its kiosk directly, so asking an init system for it needs no approval.
+      if (kioskLine) {
+        toolSteps = toolSteps.map((step) =>
+          isKioskStatusCommand(step.target) ? { ...step, target: "kiosk status", status: "ok", output: kioskLine } : step,
+        );
+        proposedApprovals = proposedApprovals.filter((proposal) => !isKioskStatusCommand(proposal.command));
+      }
+
+      // The first reply was written before the node ran anything, so it cannot report results.
+      const observed = toolSteps.filter((step) => step.status === "ok" || step.status === "error");
+      if (!toolRes.ok || observed.length > 0) {
+        const outputs = observed
+          .map((step) => `- [${step.tool} ${step.target}] (${step.status}): ${String(step.output ?? "").slice(0, 800)}`)
+          .join("\n");
+        const summary =
+          observed.length > 0 && Date.now() - startedAt < SECOND_REPLY_CUTOFF_MS
+            ? await askCloud([
+                ...turn,
+                { role: "assistant", content: assistantText },
+                {
+                  role: "user",
+                  content:
+                    `Observed tool outputs from the edge node:\n${outputs}\n\n` +
+                    "Answer my request again in the same format, using only these outputs and the live telemetry. " +
+                    "Discard anything in your previous reply that they do not show. If a check failed, say that it failed. " +
+                    "A command that is not listed here has not run: it waits for approval. Do not emit fenced blocks.",
+                },
+              ])
+            : null;
+        const finalText = summary?.ok
+          ? (summary.data?.content ?? "").replace(/```(run|read|list|patch|deploy)\s*\n[\s\S]*?(```|$)/gi, "").trim()
+          : "";
+        assistantText =
+          finalText ||
+          (observed.length > 0
+            ? "The node ran the checks below. Read their output directly: no summary is available."
+            : "The node did not answer the checks this reply needs, so no findings are available. Try again in a moment.");
+        latencyMs += summary?.data?.latency_ms ?? 0;
       }
     }
   }
@@ -855,6 +900,13 @@ function isKioskServiceCommand(command: unknown): boolean {
   return (
     typeof command === "string" &&
     /^(sudo\s+)?(systemctl\s+(re)?start\s+kiosk(\.service)?|service\s+kiosk\s+(re)?start|recover[\s_-]kiosk)$/i.test(command.trim())
+  );
+}
+
+function isKioskStatusCommand(command: unknown): boolean {
+  return (
+    typeof command === "string" &&
+    /^(sudo\s+)?(systemctl\s+(status|is-active)\s+kiosk(\.service)?|service\s+kiosk\s+status)$/i.test(command.trim())
   );
 }
 

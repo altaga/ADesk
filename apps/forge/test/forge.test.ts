@@ -158,6 +158,47 @@ test("a new work item about an edge node is triaged with the node's analysis", a
   assert.match(result.queuedApprovalId, /^apr_/);
 });
 
+test("the desk reports what the node returned, never what the model guessed before the checks ran", async () => {
+  const { invoke } = await load();
+  const relay = world.relay;
+  const asked: any[] = [];
+  let second: () => Response = () => json({ ok: true, data: { content: "Disk is at 44%.\n```run\nreboot\n```", model: "m", latency_ms: 1 } });
+  world.relay = async (url, init) => {
+    if (!url.endsWith("/api/v1/ai/complete")) return relay(url, init);
+    asked.push(JSON.parse(init.body!));
+    return asked.length % 2
+      ? json({ ok: true, data: { content: "```run\ndf -h\n```\nThe kiosk has failed with PID 12345.", model: "m", latency_ms: 1 } })
+      : second();
+  };
+  let tools: () => Response = () =>
+    json({ ok: true, data: { tool_steps: [{ tool: "run", target: "df -h", status: "ok", output: "/dev/root 57G 25G 44% /" }], proposed_approvals: [] } });
+  nodeReply = (path) => (path === "/api/tools/parse-and-run" ? tools() : json({ ok: true, data: {} }));
+  const ask = async () =>
+    (await invoke("sendChatMessage", { node_id: "node_1", message: "Check the disk usage", tier: "auto" })).data.assistant_message.content;
+
+  assert.equal(await ask(), "Disk is at 44%.");
+  // Without a local model, inspection goes to the larger cloud model.
+  assert.equal(asked[0].tier, "cloud_heavy");
+  assert.match(asked[1].messages.at(-1).content, /57G 25G 44%/);
+
+  second = () => json({ ok: false, error: { code: "AI_ERROR", message: "x" } }, 502);
+  assert.match(await ask(), /Read their output directly/);
+
+  // The node's own kiosk state answers a status question; nothing waits for approval.
+  const status = "systemctl status kiosk";
+  tools = () =>
+    json({ ok: true, data: { tool_steps: [{ tool: "run", target: status, status: "approval_required", output: "Queued" }], proposed_approvals: [{ action_type: "shell", command: status, summary: "s" }] } });
+  nodeReply = (path) =>
+    path === "/api/tools/parse-and-run" ? tools() : json({ ok: true, data: path.includes("kiosk") ? { state: "running", mode: "nominal" } : {} });
+  second = () => json({ ok: true, data: { content: "The kiosk is running.", model: "m", latency_ms: 1 } });
+  assert.equal(await ask(), "The kiosk is running.");
+  assert.match(asked.at(-1).messages.at(-1).content, /Kiosk service: running/);
+  assert.equal((await invoke("listApprovals", { scope: "all" })).data.approvals.length, 0);
+
+  tools = () => json({ ok: false, error: { code: "NODE_OFFLINE", message: "x" } }, 503);
+  assert.match(await ask(), /no findings are available/);
+});
+
 test("a model that restarts the kiosk through systemctl queues the node's recovery, once", async () => {
   const { invoke } = await load();
   const relay = world.relay;

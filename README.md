@@ -20,7 +20,7 @@ Humans: this README. AI agents: read [AGENTS.md](./AGENTS.md).
 - **ARCHITECTURE:** [How it works](#4-how-it-works)
 - **CODE MAP:** [Repository map](#17-code-map)
 - **JUDGES, TRY IT:** [Ten-minute walkthrough on your own Jira site, no hardware needed](#try-it-on-your-own-site)
-- **JUDGES, JUMP TO YOUR AWARD:** [Rovo agent and MCP mapping](#16-for-codegeist-judges)
+- **JUDGES, JUMP TO YOUR AWARD:** [Rovo agent and MCP mapping](#16-for-codegeist-judges), or follow the [guide with pictures](./docs/judge-guide.md)
 - **VERIFY EVERY CLAIM:** [Evidence table](#15-evidence-you-can-check)
 - **FOR AI AGENTS:** [AGENTS.md](./AGENTS.md)
 
@@ -214,9 +214,9 @@ Chat turns pick a model tier automatically, and the operator can pin one in the 
 | `local_fast` | Jetson, Ollama | The node's local model | Short turns of 80 characters or less |
 | `local_deep` | Jetson, Ollama | The node's local model | Inspection: logs, status, telemetry, files, git |
 | `cloud_fast` | Workers AI | `@cf/meta/llama-3.1-8b-instruct-fast` | Other turns, and nodes without a local model |
-| `cloud_heavy` | Workers AI | `@cf/meta/llama-3.3-70b-instruct-fp8-fast` | Diagnosis, code, firmware, runbooks, and prompts over 600 characters |
+| `cloud_heavy` | Workers AI | `@cf/meta/llama-3.3-70b-instruct-fp8-fast` | Diagnosis, code, firmware, runbooks, prompts over 600 characters, and inspection on nodes without a local model |
 
-Models answer with fenced `list`, `read` and `run` blocks. When a node is selected, the edge runs the read-only ones and the chat shows them as tool steps, while a `run` that would change something becomes a **pending approval** instead of running. Firmware analysis always uses `cloud_heavy` and **fails closed**: without the relay or the model, there is no silent fallback to a smaller one.
+Models answer with fenced `list`, `read` and `run` blocks. When a node is selected, the edge runs the read-only ones the chat shows them as tool steps, and the model writes its answer from their real output, while a `run` that would change something becomes a **pending approval** instead of running. Firmware analysis always uses `cloud_heavy` and **fails closed**: without the relay or the model, there is no silent fallback to a smaller one.
 
 <p align="center">
   <img src="./docs/images/hybrid-ai-router.png" alt="Diagram of selectAutoTier routing across cloud_heavy Llama 3.3 70B, local_deep Ollama, local_fast Ollama, and cloud_fast Llama 3.1 8B" width="720"><br>
@@ -337,7 +337,7 @@ The live endpoints and Jira records below were verified on **19 and 20 December 
 | Edge API tests in [`apps/edge-api/tests`](./apps/edge-api/tests) | 20 passed |
 | Node agent tests in [`apps/node-agent/tests`](./apps/node-agent/tests) | 3 passed |
 | Relay and A2A tests in [`apps/cloud/test`](./apps/cloud/test), against the real Worker in a local `workerd` | 27 passed |
-| Forge backend tests in [`apps/forge/test`](./apps/forge/test) | 11 passed |
+| Forge backend tests in [`apps/forge/test`](./apps/forge/test) | 12 passed |
 | `tsc --noEmit` in `shared`, `cloud`, `forge` and `desk-ui` | No errors |
 | Jira records on our development site | ADESK-17 opened and closed by ADesk, ADESK-15 opened by ADesk, both on 19 December 2026 |
 
@@ -362,6 +362,8 @@ On mobile, the same physical USB intrusion delivers push alerts straight from Ji
 
 ### Try it on your own site
 
+**[Open the step-by-step guide with pictures](./docs/judge-guide.md).** It marks every button to select, from the installation to the Rovo agents. This table is the short version.
+
 You need a Jira Cloud site where you can install apps, and the installation link from the submission form. You do not need hardware: every site can use one **shared evaluation node**, a hardened Linux container that runs the same `edge-api` and `node-agent` as our Jetson.
 
 | Step | Do this | You should see |
@@ -372,7 +374,7 @@ You need a Jira Cloud site where you can install apps, and the installation link
 | 4 | Select **Diagnose**, then scroll down in the panel | A brief written from the live state of the node |
 | 5 | Under **Pending HITL Approvals**, select **Approve & Run** on *Restart the kiosk service*, then refresh the page | Kiosk returns to `RUNNING`, Jira gets an audit comment, and the work item moves to Done |
 | 6 | In **Shell & Files**, run `uname -a`, then `touch note.txt` | The first runs at once. The second waits in **HITL** until you approve it |
-| 7 | *Needs Rovo.* Repeat steps 1 to 3 with a new work item, assign it to **ADesk EdgeOps**, wait for its proposal, and reply `approve` | The remote agent diagnoses, waits for you, restarts the service, comments the result and moves the work item to Done |
+| 7 | *Needs Rovo.* Repeat steps 1 to 3 with a new work item, select the **Agents** icon next to its title and choose **ADesk EdgeOps** (or set it as the assignee), wait for its proposal, and reply `approve` | The remote agent diagnoses, waits for you, restarts the service, comments the result and moves the work item to Done |
 | 8 | *Needs Rovo.* In Rovo chat, ask **ADesk Triage** *Which edge nodes are online, and how is each one doing?* | Live nodes and telemetry through Forge actions |
 
 If the kiosk is already stopped at step 2, another judge left it that way: go on from step 4.
